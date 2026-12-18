@@ -1,0 +1,81 @@
+/*
+ * Design tokens (Tailwind v4 @theme): the single place to edit when the design
+ * changes. Full specification, rationale, contrast ratios and usage rules:
+ * docs/design-system.md.
+ *
+ * Status of the values below:
+ * - brand: previously approved and verified against Figma.
+ * - everything else: provisional engineering defaults approved by the project
+ *   owner, checked against WCAG 2.2 AA. They are NOT designer-confirmed and can
+ *   be revised here without touching components.
+ *
+ * Only values that need a utility class live here. Type sizes and weights,
+ * spacing, control heights, radii, icon sizes, outline width and offset,
+ * shadows and breakpoints use Tailwind's built-in utilities, which already
+ * equal the approved scale (see the design-system document), so no aliases are
+ * defined for them. Tailwind emits a token only when a class uses it.
+ *
+ * Names describe a role, not a value. Use them as utilities, for example
+ * bg-brand, text-fg-muted, border-border-control, outline-focus.
+ */
+@theme {
+  /* A subtle entrance for opened navigation groups (nav tree). */
+  --animate-nav-in: nav-in 140ms ease-out;
+  @keyframes nav-in {
+    from {
+      opacity: 0;
+      transform: translateY(-3px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* Brand */
+  --color-brand: #0052ff;
+  --color-brand-hover: #0046db;
+  --color-brand-active: #003bb8;
+  /* Subtle and selected background (also used for selected surfaces). */
+  --color-brand-subtle: #eff6ff;
+
+  /* Text. Muted text is for page and surface backgrounds only. */
+  --color-fg: #0f172a;
+  --color-fg-secondary: #334155;
+  --color-fg-muted: #64748b;
+  /* Text on the brand color and on other dark fills. */
+  --color-fg-inverse: #ffffff;
+
+  /* Surfaces */
+  --color-page: #f8fafc;
+  --color-surface: #ffffff;
+  /* Disabled control fill; existing disabled pattern (slate-100 value). */
+  --color-surface-disabled: #f1f5f9;
+
+  /*
+   * Borders and focus. --color-border is decorative only (it does not identify
+   * a control); --color-border-control identifies form controls.
+   */
+  --color-border: #e2e8f0;
+  --color-border-control: #7b8ba1;
+  /* Focus indicator. Follows the brand color; change here to decouple them. */
+  --color-focus: var(--color-brand);
+
+  /* Feedback. Each foreground passes 4.5:1 on its own background and on surface. */
+  --color-success: #15803d;
+  --color-success-subtle: #f0fdf4;
+  --color-warning: #b45309;
+  --color-warning-subtle: #fffbeb;
+  --color-danger: #b91c1c;
+  --color-danger-subtle: #fef2f2;
+  --color-info: #1d4ed8;
+  --color-info-subtle: #eff6ff;
+
+  /*
+   * Inter with the existing system stack as fallback. Deliberately NOT named
+   * --font-sans: Tailwind's base styles apply --font-sans to the whole page,
+   * which would activate Inter everywhere before the text sizes are confirmed.
+   * Use the font-ui utility where Inter is wanted.
+   */
+  --font-ui: 'Inter Variable', var(--font-sans);
+}

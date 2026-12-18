@@ -1,0 +1,12 @@
+/*
+ * Dev-only Tailwind utilities for the DataGrid preview page. The application
+ * stylesheet excludes src/dev from Tailwind's source scan, so classes used only
+ * by dev pages are generated here. Imported by DataGridPreviewPage only, never
+ * part of the production build. The DataGrid itself lives in src/shared and is
+ * styled by the application stylesheet.
+ */
+@import 'tailwindcss/theme.css' layer(theme);
+@import '../../shared/styles/theme.css';
+@import 'tailwindcss/utilities.css' layer(utilities) source(none);
+@source './';
+@source not './**/*.test.{js,jsx}';

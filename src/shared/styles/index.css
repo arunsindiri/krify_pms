@@ -1,0 +1,229 @@
+@import 'tailwindcss' source(none);
+/* Design tokens: edit src/shared/styles/theme.css, not this file. */
+@import './theme.css';
+
+/*
+ * Tailwind source detection (paths are relative to this file).
+ *
+ * Automatic detection is switched off because it scans every file under the
+ * project root, including docs and test files, and turned words in prose and
+ * test-only class names into utilities in the production CSS. Only production
+ * sources are registered instead:
+ * - src/ (the app and shared layers, and any future src/modules/*)
+ * - index.html
+ *
+ * Colocated test files and src/test/ are excluded. A new production source
+ * location outside src/ must be added here with another @source line, and a
+ * new test file naming pattern (for example *.spec.jsx) must be added to the
+ * exclusions. Tailwind still emits only the utilities that are referenced.
+ */
+@source '../../';
+@source '../../../index.html';
+@source not '../../**/*.test.{js,jsx}';
+@source not '../../test';
+@source not '../../dev';
+
+/*
+ * Inter (variable, weight axis), Latin subset only.
+ *
+ * Copied from @fontsource-variable/inter 5.3.1 (wght.css, the
+ * inter-latin-wght-normal block): same descriptors and unicode-range, with the
+ * file URL resolved through the package. Licensed under the SIL Open Font
+ * License 1.1; see node_modules/@fontsource-variable/inter/LICENSE.
+ *
+ * Only Latin is registered because no other language requirement is
+ * confirmed. Text outside this range falls back to the system stack. To add a
+ * language, add the matching subset block from the package's wght.css.
+ *
+ * The font is registered but NOT applied: nothing uses --font-ui yet, so no
+ * rendered text changes and the browser does not download the file.
+ */
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2')
+    format('woff2-variations');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+
+/*
+ * Interaction cursors and keyboard focus, in one place.
+ *
+ * Tailwind's reset gives buttons the default arrow, so every control would
+ * otherwise need its own `cursor-pointer`. These rules describe the roles, not
+ * the screens: anything that acts when pressed gets the pointer, anything
+ * disabled gets not-allowed, anything draggable gets grab. They use :where() so
+ * they have zero specificity and sit in the base layer: a component can still
+ * choose something else with a utility class (a drag handle, a resize edge, a
+ * busy button), and text fields keep the browser's text cursor because they
+ * are not listed. Non-interactive elements are never listed.
+ */
+@layer base {
+  :where(
+    button,
+    summary,
+    select,
+    label[for],
+    a[href],
+    [role='button'],
+    [role='tab'],
+    [role='menuitem'],
+    [role='menuitemcheckbox'],
+    [role='option'],
+    [role='treeitem'],
+    [role='switch'],
+    [role='checkbox'],
+    [role='radio'],
+    input:is(
+      [type='checkbox'],
+      [type='radio'],
+      [type='file'],
+      [type='submit'],
+      [type='button']
+    )
+  ) {
+    cursor: pointer;
+  }
+
+  :where(:disabled, [aria-disabled='true']) {
+    cursor: not-allowed;
+  }
+
+  :where([draggable='true']) {
+    cursor: grab;
+  }
+
+  :where([draggable='true']:active) {
+    cursor: grabbing;
+  }
+
+  /* One keyboard focus ring for anything focusable that does not draw its own. */
+  :where(
+    a[href],
+    button,
+    summary,
+    select,
+    input,
+    textarea,
+    [role='button'],
+    [role='tab'],
+    [role='menuitem'],
+    [role='option'],
+    [role='treeitem'],
+    [role='switch'],
+    [role='checkbox'],
+    [tabindex]:not([tabindex='-1'])
+  ):focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+}
+
+/* Krify BrandLoader stroke assembly and subtle pulse (1.8s cycle). */
+@keyframes krify-loader-stem {
+  0% {
+    opacity: 0;
+    transform: translateY(-5px) scaleY(0.86);
+  }
+
+  26%,
+  82% {
+    opacity: 1;
+    transform: translateY(0) scaleY(1);
+  }
+
+  100% {
+    opacity: 0.25;
+    transform: translateY(0) scaleY(1);
+  }
+}
+
+@keyframes krify-loader-upper {
+  0%,
+  12% {
+    opacity: 0;
+    transform: translate(5px, -5px) scale(0.88);
+  }
+
+  40%,
+  82% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+
+  100% {
+    opacity: 0.25;
+    transform: translate(0, 0) scale(1);
+  }
+}
+
+@keyframes krify-loader-lower {
+  0%,
+  24% {
+    opacity: 0;
+    transform: translate(5px, 5px) scale(0.88);
+  }
+
+  52%,
+  82% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+
+  100% {
+    opacity: 0.25;
+    transform: translate(0, 0) scale(1);
+  }
+}
+
+@keyframes krify-loader-pulse {
+  0%,
+  52%,
+  100% {
+    transform: scale(1);
+  }
+
+  68% {
+    transform: scale(1.045);
+  }
+}
+
+.krify-loader-mark {
+  transform-box: view-box;
+  transform-origin: center;
+  animation: krify-loader-pulse 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.krify-loader-stem {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: krify-loader-stem 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.krify-loader-upper {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: krify-loader-upper 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.krify-loader-lower {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: krify-loader-lower 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .krify-loader-mark,
+  .krify-loader-stem,
+  .krify-loader-upper,
+  .krify-loader-lower {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}

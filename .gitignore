@@ -1,0 +1,39 @@
+# Dependencies
+node_modules
+
+# Build output
+dist
+dist-ssr
+coverage
+
+# Playwright output
+test-results
+playwright-report
+
+# Environment files (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+# the public demo build settings (no secrets)
+!.env.demo
+*.local
+
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# Temporary files
+*.tmp
+*.temp
+.cache
+
+# Editor and OS files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+Thumbs.db
+*.suo
+*.sw?
+docs/screenshots/

@@ -1,6 +1,10 @@
 # Builds the public demo (sample data, no backend or sign-in; see .env.demo)
 # and publishes it to GitHub Pages on every push to main.
 # One-time setup: repository Settings > Pages > Source: "GitHub Actions".
+# Served at https://pms.6281401.xyz (custom domain, DNS: CNAME pms ->
+# arunsindiri.github.io), so the app lives at the root path `/`. To serve from
+# https://<owner>.github.io/<repository>/ instead, set PAGES_BASE to
+# /<repository>/ and remove the CNAME step.
 name: Deploy demo to GitHub Pages
 
 on:
@@ -30,11 +34,11 @@ jobs:
       - name: Build the demo
         run: npm run build:demo
         env:
-          # served from https://<owner>.github.io/<repository>/
-          PAGES_BASE: /${{ github.event.repository.name }}/
-      - name: Single-page app fallback for deep links, and no Jekyll
+          PAGES_BASE: /
+      - name: Single-page app fallback for deep links, custom domain, no Jekyll
         run: |
           cp dist/index.html dist/404.html
+          echo "pms.6281401.xyz" > dist/CNAME
           touch dist/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -1,51 +1,68 @@
 # Builds the public demo (sample data, no backend or sign-in; see .env.demo)
-# and publishes it to GitHub Pages on every push to main.
-# One-time setup: repository Settings > Pages > Source: "GitHub Actions".
-# Served at https://pms.6281401.xyz (custom domain; DNS: CNAME pms ->
-# arunsindiri.github.io), so the app lives at the root path `/`. Without a
-# custom domain, set PAGES_BASE to /<repository>/ and drop the CNAME line.
+# and publishes it to GitHub Pages, together with a preview of every branch:
+#   main          -> https://pms.6281401.xyz/
+#   other branch  -> https://pms.6281401.xyz/preview/<branch-slug>/
+#   list          -> https://pms.6281401.xyz/preview/
+# Push a branch, check its preview, then merge it into main.
+#
+# One-time setup: repository Settings > Pages > Source: "GitHub Actions"
+# (not "Deploy from a branch", which publishes unbuilt source files).
+# Custom domain: DNS CNAME pms -> arunsindiri.github.io. The site is built by
+# .github/scripts/build-pages-site.sh.
+#
+# The github-pages environment only accepts deployments from main, so a push
+# to another branch asks main's copy of this workflow to rebuild the site;
+# deleting a branch rebuilds it too, which removes that preview.
 name: Deploy demo to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
+  delete:
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  request-rebuild:
+    if: github.event_name == 'push' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Ask main to rebuild the site with this branch's preview
+        run: gh workflow run deploy-pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - name: Build the demo
-        run: npm run build:demo
-        env:
-          PAGES_BASE: /
-      - name: Single-page app fallback for deep links, custom domain, no Jekyll
-        run: |
-          cp dist/index.html dist/404.html
-          echo "pms.6281401.xyz" > dist/CNAME
-          touch dist/.nojekyll
+      - name: Build main and every branch preview
+        run: bash .github/scripts/build-pages-site.sh
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: site
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

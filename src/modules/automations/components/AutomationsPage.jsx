@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   CircleCheck,
@@ -14,7 +14,8 @@ import {
   Zap,
 } from 'lucide-react'
 import { useCurrentUser } from '@/modules/auth'
-import RuleBuilderDialog from '@/modules/automations/components/RuleBuilderDialog'
+import ProjectPickerPopover from '@/modules/automations/components/ProjectPickerPopover'
+import WorkflowEditor from '@/modules/automations/components/WorkflowEditor'
 import {
   describeAutomationError,
   useAutomationProjects,
@@ -184,8 +185,15 @@ function AutomationsPage() {
   const [status, setStatus] = useState('all')
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState('newest')
-  // While the builder is open: {} to create, { rule } to edit, { copyOf } to duplicate.
+  // While the editor is open: { projectId } to create, { rule } to edit,
+  // { copyOf } to duplicate.
   const [builder, setBuilder] = useState(null)
+  // Creating starts with the "Choose project to watch" popover, anchored to
+  // the button that opened it.
+  const pickerAnchor = useRef(null)
+  const [picking, setPicking] = useState(false)
+  const getPickerAnchor = useCallback(() => pickerAnchor.current, [])
+  const closePicker = useCallback(() => setPicking(false), [])
   const [confirm, setConfirm] = useState(null)
 
   const projects = useMemo(() => projectsQuery.data ?? [], [projectsQuery.data])
@@ -208,7 +216,14 @@ function AutomationsPage() {
     setSearch('')
   }
 
-  const openCreate = () => setBuilder({})
+  const openCreate = (event) => {
+    pickerAnchor.current = event.currentTarget
+    setPicking((open) => !open)
+  }
+  const pickProject = (id) => {
+    setPicking(false)
+    setBuilder({ projectId: id })
+  }
   const duplicate = (rule) =>
     setBuilder({
       copyOf: {
@@ -427,13 +442,20 @@ function AutomationsPage() {
         <div className="mt-4">{body}</div>
       </div>
 
+      {picking && (
+        <ProjectPickerPopover
+          getAnchor={getPickerAnchor}
+          projects={projects}
+          onPick={pickProject}
+          onClose={closePicker}
+        />
+      )}
       {builder && (
-        <RuleBuilderDialog
-          open
+        <WorkflowEditor
           rule={builder.rule}
           initialValues={builder.copyOf}
+          projectId={builder.projectId}
           projects={projects}
-          defaultProjectId={projectId}
           onClose={() => setBuilder(null)}
           onSubmit={(values) => save.mutateAsync(values)}
           describeError={describeAutomationError}

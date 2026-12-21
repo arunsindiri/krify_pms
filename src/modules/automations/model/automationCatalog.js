@@ -14,6 +14,7 @@
 // Each trigger and action lists the settings (`fields`) it needs. A field's
 // `kind` says where its choices come from: the rule's project (`section`,
 // `member`), a fixed list (`priority`), or free input (`number`, `text`).
+// `group` is the heading the workflow editor lists the option under.
 
 export const MAX_ACTIONS = 5
 export const NAME_MAX = 120
@@ -27,15 +28,27 @@ export const PRIORITIES = [
 ]
 
 export const TRIGGERS = [
-  { type: 'task_created', label: 'Task is created', fields: [] },
+  {
+    type: 'task_created',
+    group: 'Task added or moved',
+    label: 'Task is created',
+    fields: [],
+  },
   {
     type: 'task_moved',
+    group: 'Task added or moved',
     label: 'Task is moved to a section',
     fields: [{ key: 'sectionId', kind: 'section', label: 'Section' }],
   },
-  { type: 'task_completed', label: 'Task is marked complete', fields: [] },
+  {
+    type: 'task_completed',
+    group: 'Status is changed',
+    label: 'Task is marked complete',
+    fields: [],
+  },
   {
     type: 'due_date_approaching',
+    group: 'Due date is…',
     label: 'Due date is approaching',
     fields: [
       { key: 'days', kind: 'number', label: 'Days before', min: 1, max: 30 },
@@ -43,25 +56,34 @@ export const TRIGGERS = [
   },
   {
     type: 'priority_changed',
+    group: 'Task field is changed',
     label: 'Priority is set to',
     fields: [{ key: 'priority', kind: 'priority', label: 'Priority' }],
   },
-  { type: 'comment_added', label: 'Comment is added', fields: [] },
+  {
+    type: 'comment_added',
+    group: 'Comments',
+    label: 'Comment is added',
+    fields: [],
+  },
 ]
 
 export const ACTIONS = [
   {
     type: 'assign_task',
+    group: 'Update task fields',
     label: 'Assign task',
     fields: [{ key: 'memberId', kind: 'member', label: 'Assignee' }],
   },
   {
     type: 'move_to_section',
+    group: 'Move task',
     label: 'Move to section',
     fields: [{ key: 'sectionId', kind: 'section', label: 'Section' }],
   },
   {
     type: 'set_due_date',
+    group: 'Update task fields',
     label: 'Set due date',
     fields: [
       {
@@ -75,26 +97,44 @@ export const ACTIONS = [
   },
   {
     type: 'set_priority',
+    group: 'Update task fields',
     label: 'Set priority',
     fields: [{ key: 'priority', kind: 'priority', label: 'Priority' }],
   },
   {
     type: 'add_collaborator',
+    group: 'Collaborate',
     label: 'Add collaborator',
     fields: [{ key: 'memberId', kind: 'member', label: 'Collaborator' }],
   },
   {
     type: 'add_comment',
+    group: 'Collaborate',
     label: 'Add a comment',
     fields: [
       { key: 'text', kind: 'text', label: 'Comment', maxLength: COMMENT_MAX },
     ],
   },
-  { type: 'mark_complete', label: 'Mark task complete', fields: [] },
+  {
+    type: 'mark_complete',
+    group: 'Status',
+    label: 'Mark task complete',
+    fields: [],
+  },
 ]
 
 const TRIGGER_BY_TYPE = new Map(TRIGGERS.map((t) => [t.type, t]))
 const ACTION_BY_TYPE = new Map(ACTIONS.map((a) => [a.type, a]))
+
+/** Options grouped by their `group`, in first-seen order: [{ group, items }]. */
+export function groupOptions(options) {
+  const groups = new Map()
+  for (const option of options) {
+    if (!groups.has(option.group)) groups.set(option.group, [])
+    groups.get(option.group).push(option)
+  }
+  return [...groups].map(([group, items]) => ({ group, items }))
+}
 
 export const triggerDef = (type) => TRIGGER_BY_TYPE.get(type)
 export const actionDef = (type) => ACTION_BY_TYPE.get(type)

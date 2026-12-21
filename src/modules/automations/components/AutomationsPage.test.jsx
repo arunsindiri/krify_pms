@@ -84,7 +84,7 @@ describe('AutomationsPage', () => {
     expect(rows()).toHaveLength(6)
   })
 
-  it('creates a rule with several actions', async () => {
+  it('creates a rule on the workflow canvas', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByRole('heading', { name: 'Triage new tasks' })
@@ -92,39 +92,49 @@ describe('AutomationsPage', () => {
       screen.getAllByRole('button', { name: 'Create automation' })[0],
     )
 
-    const dialog = screen.getByRole('dialog', { name: 'Create automation' })
+    // Step 1: choose the project to watch.
+    const picker = screen.getByRole('dialog', {
+      name: 'Choose project to watch',
+    })
     await user.type(
-      within(dialog).getByRole('textbox', { name: 'Name (optional)' }),
+      within(picker).getByRole('searchbox', { name: 'Find a project' }),
+      'zil',
+    )
+    await user.click(within(picker).getByRole('button', { name: /Subzillo/ }))
+
+    // Step 2: the workflow editor, starting on the trigger list.
+    const editor = screen.getByRole('dialog', { name: 'Create automation' })
+    expect(within(editor).getByText('Subzillo')).toBeInTheDocument()
+    await user.type(
+      within(editor).getByRole('textbox', { name: 'Automation name' }),
       'Ship it',
     )
-    await user.selectOptions(
-      within(dialog).getByRole('combobox', { name: 'Project' }),
-      'subzillo',
+    await user.click(
+      within(editor).getByRole('button', {
+        name: 'Task is moved to a section',
+      }),
     )
     await user.selectOptions(
-      within(dialog).getByRole('combobox', { name: 'Trigger' }),
-      'task_moved',
-    )
-    await user.selectOptions(
-      within(dialog).getByRole('combobox', { name: 'Trigger section' }),
+      within(editor).getByRole('combobox', { name: 'Trigger section' }),
       'sec-qa',
     )
-    await user.selectOptions(
-      within(dialog).getByRole('combobox', { name: 'Action 1' }),
-      'set_priority',
+    await user.click(within(editor).getByRole('button', { name: 'Add action' }))
+    await user.click(
+      within(editor).getByRole('button', { name: 'Set priority' }),
     )
-    await user.click(within(dialog).getByRole('button', { name: 'Add action' }))
-    await user.selectOptions(
-      within(dialog).getByRole('combobox', { name: 'Action 2' }),
-      'add_comment',
-    )
+    await user.click(within(editor).getByRole('button', { name: 'Add action' }))
     await user.type(
-      within(dialog).getByRole('textbox', { name: 'Action 2 comment' }),
-      'Over to QA',
+      within(editor).getByRole('searchbox', { name: 'Search actions' }),
+      'comment',
     )
     await user.click(
-      within(dialog).getByRole('button', { name: 'Create automation' }),
+      within(editor).getByRole('button', { name: 'Add a comment' }),
     )
+    await user.type(
+      within(editor).getByRole('textbox', { name: 'Action 2 comment' }),
+      'Over to QA',
+    )
+    await user.click(within(editor).getByRole('button', { name: 'Publish' }))
 
     const row = within(
       (await screen.findByRole('heading', { name: 'Ship it' })).closest('li'),
@@ -138,22 +148,35 @@ describe('AutomationsPage', () => {
     ).toBeInTheDocument()
   })
 
-  it('shows validation errors and keeps the dialog open', async () => {
+  it('shows validation errors and keeps the editor open', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByRole('heading', { name: 'Triage new tasks' })
     await user.click(
       screen.getAllByRole('button', { name: 'Create automation' })[0],
     )
-    const dialog = screen.getByRole('dialog', { name: 'Create automation' })
-    await user.selectOptions(
-      within(dialog).getByRole('combobox', { name: 'Action 1' }),
-      'add_comment',
-    )
+    await user.click(screen.getByRole('button', { name: /Roadscope/ }))
+    const editor = screen.getByRole('dialog', { name: 'Create automation' })
+
+    await user.click(within(editor).getByRole('button', { name: 'Publish' }))
+    expect(
+      within(editor).getByText('Add at least one action.'),
+    ).toBeInTheDocument()
+
     await user.click(
-      within(dialog).getByRole('button', { name: 'Create automation' }),
+      within(editor).getByRole('button', { name: 'Task is created' }),
     )
-    expect(within(dialog).getByText('Enter the comment.')).toBeInTheDocument()
+    await user.click(within(editor).getByRole('button', { name: 'Add action' }))
+    await user.click(
+      within(editor).getByRole('button', { name: 'Add a comment' }),
+    )
+    await user.click(within(editor).getByRole('button', { name: 'Publish' }))
+    expect(within(editor).getByText('Enter the comment.')).toBeInTheDocument()
+
+    await user.click(within(editor).getByRole('button', { name: 'Cancel' }))
+    expect(
+      screen.queryByRole('dialog', { name: 'Create automation' }),
+    ).not.toBeInTheDocument()
   })
 
   it('pauses, edits and deletes a rule', async () => {
@@ -176,7 +199,7 @@ describe('AutomationsPage', () => {
     )
     const dialog = screen.getByRole('dialog', { name: 'Edit automation' })
     const name = within(dialog).getByRole('textbox', {
-      name: 'Name (optional)',
+      name: 'Automation name',
     })
     await user.clear(name)
     await user.type(name, 'Triage v2')
@@ -212,11 +235,9 @@ describe('AutomationsPage', () => {
     )
     const dialog = screen.getByRole('dialog', { name: 'Create automation' })
     expect(
-      within(dialog).getByRole('textbox', { name: 'Name (optional)' }),
+      within(dialog).getByRole('textbox', { name: 'Automation name' }),
     ).toHaveValue('Deadline reminder (copy)')
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Create automation' }),
-    )
+    await user.click(within(dialog).getByRole('button', { name: 'Publish' }))
     expect(
       await screen.findByRole('heading', { name: 'Deadline reminder (copy)' }),
     ).toBeInTheDocument()

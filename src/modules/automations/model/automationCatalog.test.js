@@ -105,7 +105,7 @@ describe('automation catalogue', () => {
       actions: [newAction('mark_complete'), newAction('mark_complete')],
     }
     expect(ruleName(draft, roadscope)).toBe(
-      'Task is created → Mark task complete (+1)',
+      'Task is added to this project → Mark task complete (+1)',
     )
     expect(ruleName({ ...draft, name: '  Mine ' }, roadscope)).toBe('Mine')
   })

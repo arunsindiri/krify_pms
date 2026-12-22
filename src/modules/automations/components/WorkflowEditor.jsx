@@ -6,18 +6,25 @@ import {
   ArrowUp,
   Calendar,
   CalendarClock,
+  CalendarX,
   ChevronLeft,
   CircleCheck,
   Flag,
+  Hourglass,
+  ListChecks,
   Maximize2,
   MessageSquare,
   Minus,
   PanelRightClose,
   PanelRightOpen,
+  Paperclip,
   Plus,
   Search,
+  Stamp,
   Trash2,
   TriangleAlert,
+  Type,
+  User,
   UserPlus,
   Users,
   Workflow,
@@ -46,14 +53,33 @@ import Button from '@/shared/ui/Button'
 import Input from '@/shared/ui/Input'
 import Select from '@/shared/ui/Select'
 import Textarea from '@/shared/ui/Textarea'
+import {
+  ZOOM_MAX,
+  ZOOM_MIN,
+  useCanvasView,
+} from '@/modules/automations/components/useCanvasView'
 
 const TRIGGER_ICONS = {
-  task_created: Plus,
   task_moved: ArrowRight,
-  task_completed: CircleCheck,
-  due_date_approaching: CalendarClock,
+  task_created: Plus,
+  task_assigned: UserPlus,
+  task_type_changed: CircleCheck,
+  task_name_changed: Type,
+  task_description_changed: Type,
   priority_changed: Flag,
+  due_date_changed: Calendar,
+  due_date_approaching: CalendarClock,
+  task_overdue: CalendarX,
+  start_date_changed: Calendar,
+  start_date_approaching: CalendarClock,
+  start_date_passed: CalendarX,
+  approval_status_changed: Stamp,
+  task_unblocked: Hourglass,
+  task_completion_changed: ListChecks,
+  task_completed: CircleCheck,
+  attachment_added: Paperclip,
   comment_added: MessageSquare,
+  collaborator_added: User,
 }
 const ACTION_ICONS = {
   assign_task: UserPlus,
@@ -65,9 +91,7 @@ const ACTION_ICONS = {
   mark_complete: CircleCheck,
 }
 
-const ZOOM_MIN = 0.5
-const ZOOM_MAX = 1.5
-const ZOOM_STEP = 0.1
+const ZOOM_FACTOR = 1.2
 
 const FOCUS =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus'
@@ -429,7 +453,16 @@ function WorkflowEditor({
     source ? null : { kind: 'trigger' },
   )
   const [panelOpen, setPanelOpen] = useState(true)
-  const [zoom, setZoom] = useState(1)
+  const flowRef = useRef(null)
+  const {
+    viewportRef,
+    view,
+    panning,
+    zoomBy,
+    reset: resetView,
+    consumeDrag,
+    handlers: canvasHandlers,
+  } = useCanvasView(flowRef)
   const [errors, setErrors] = useState({})
   const [submitError, setSubmitError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -479,11 +512,6 @@ function WorkflowEditor({
     setSelected(next)
     setPanelOpen(true)
   }
-
-  const zoomBy = (by) =>
-    setZoom((z) =>
-      Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round((z + by) * 10) / 10)),
-    )
 
   async function publish() {
     const found = validateRule(draft, project)
@@ -662,24 +690,33 @@ function WorkflowEditor({
 
       <div className="flex min-h-0 flex-1">
         {/* Canvas */}
+        {/* Drag the background to move around; pinch or Ctrl + scroll to
+            zoom (see useCanvasView). */}
         <div
-          className="relative min-w-0 flex-1 overflow-auto bg-page"
+          ref={viewportRef}
+          role="region"
+          aria-label="Workflow canvas"
+          className={`relative min-w-0 flex-1 touch-none overflow-hidden bg-page select-none ${panning ? 'cursor-grabbing' : 'cursor-grab'}`}
           style={{
             backgroundImage:
               'radial-gradient(var(--color-border) 1.2px, transparent 1.2px)',
-            backgroundSize: '20px 20px',
+            backgroundSize: `${20 * view.z}px ${20 * view.z}px`,
+            backgroundPosition: `${view.x}px ${view.y}px`,
           }}
+          {...canvasHandlers}
           onClick={(e) => {
-            if (e.target === e.currentTarget) setSelected(null)
+            if (consumeDrag()) return
+            if (!e.target.closest('button, input, textarea, select, a'))
+              setSelected(null)
           }}
         >
-          <div className="sticky top-4 left-4 z-10 float-left ml-4 flex flex-col gap-1 rounded-lg border border-border bg-surface p-1 shadow-xs">
+          <div className="absolute top-4 left-4 z-10 flex cursor-default flex-col gap-1 rounded-lg border border-border bg-surface p-1 shadow-xs">
             <button
               type="button"
               className={TOOL_BUTTON}
               aria-label="Zoom in"
-              disabled={zoom >= ZOOM_MAX}
-              onClick={() => zoomBy(ZOOM_STEP)}
+              disabled={view.z >= ZOOM_MAX}
+              onClick={() => zoomBy(ZOOM_FACTOR)}
             >
               <Plus aria-hidden="true" className="size-4" />
             </button>
@@ -687,32 +724,34 @@ function WorkflowEditor({
               type="button"
               className={TOOL_BUTTON}
               aria-label="Zoom out"
-              disabled={zoom <= ZOOM_MIN}
-              onClick={() => zoomBy(-ZOOM_STEP)}
+              disabled={view.z <= ZOOM_MIN}
+              onClick={() => zoomBy(1 / ZOOM_FACTOR)}
             >
               <Minus aria-hidden="true" className="size-4" />
             </button>
             <button
               type="button"
               className={TOOL_BUTTON}
-              aria-label="Reset zoom"
-              onClick={() => setZoom(1)}
+              aria-label="Reset view"
+              title="Reset view"
+              onClick={resetView}
             >
               <Maximize2 aria-hidden="true" className="size-4" />
             </button>
-            <span className="py-1 text-center text-[11px] text-fg-muted tabular-nums">
-              {Math.round(zoom * 100)}%
+            <span
+              aria-live="polite"
+              className="py-1 text-center text-[11px] text-fg-muted tabular-nums"
+            >
+              {Math.round(view.z * 100)}%
             </span>
           </div>
 
           <div
-            className="mx-auto flex w-[24rem] max-w-[calc(100%-2rem)] flex-col items-stretch pt-14 pb-24"
+            ref={flowRef}
+            className="absolute top-0 left-0 flex w-[24rem] flex-col items-stretch pb-24 will-change-transform"
             style={{
-              transform: `scale(${zoom})`,
-              transformOrigin: 'top center',
-            }}
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setSelected(null)
+              transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`,
+              transformOrigin: '0 0',
             }}
           >
             {/* Trigger card, headed by the project it watches. */}
@@ -814,10 +853,14 @@ function WorkflowEditor({
             </div>
           </div>
 
+          <p className="pointer-events-none absolute bottom-3 left-4 hidden text-xs text-fg-muted sm:block">
+            Drag to move · Pinch or Ctrl + scroll to zoom
+          </p>
+
           {problem && (
             <p
               role="alert"
-              className="sticky bottom-4 mx-auto flex w-fit max-w-[calc(100%-2rem)] items-center gap-2 rounded-lg border border-danger bg-surface px-3 py-2 text-sm text-danger shadow-md"
+              className="absolute bottom-4 left-1/2 flex w-fit max-w-[calc(100%-2rem)] -translate-x-1/2 cursor-default items-center gap-2 rounded-lg border border-danger bg-surface px-3 py-2 text-sm text-danger shadow-md"
             >
               <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
               {problem}

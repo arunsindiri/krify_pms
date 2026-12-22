@@ -27,23 +27,55 @@ export const PRIORITIES = [
   { id: 'low', label: 'Low' },
 ]
 
+// Grouped and ordered like Asana's trigger list. Ids never change: saved
+// rules refer to them (task_created is shown as "Task is added to this project").
 export const TRIGGERS = [
   {
-    type: 'task_created',
-    group: 'Task added or moved',
-    label: 'Task is created',
-    fields: [],
-  },
-  {
     type: 'task_moved',
-    group: 'Task added or moved',
+    group: 'Task moved',
     label: 'Task is moved to a section',
     fields: [{ key: 'sectionId', kind: 'section', label: 'Section' }],
   },
   {
-    type: 'task_completed',
-    group: 'Status is changed',
-    label: 'Task is marked complete',
+    type: 'task_created',
+    group: 'Task moved',
+    label: 'Task is added to this project',
+    fields: [],
+  },
+  {
+    type: 'task_assigned',
+    group: 'Task field is changed',
+    label: 'Task is assigned',
+    fields: [],
+  },
+  {
+    type: 'task_type_changed',
+    group: 'Task field is changed',
+    label: 'Task type is changed',
+    fields: [],
+  },
+  {
+    type: 'task_name_changed',
+    group: 'Task field is changed',
+    label: 'Task name is changed',
+    fields: [],
+  },
+  {
+    type: 'task_description_changed',
+    group: 'Task field is changed',
+    label: 'Task description is changed',
+    fields: [],
+  },
+  {
+    type: 'priority_changed',
+    group: 'Task field is changed',
+    label: 'Priority is set to',
+    fields: [{ key: 'priority', kind: 'priority', label: 'Priority' }],
+  },
+  {
+    type: 'due_date_changed',
+    group: 'Due date is…',
+    label: 'Due date is changed',
     fields: [],
   },
   {
@@ -55,15 +87,71 @@ export const TRIGGERS = [
     ],
   },
   {
-    type: 'priority_changed',
-    group: 'Task field is changed',
-    label: 'Priority is set to',
-    fields: [{ key: 'priority', kind: 'priority', label: 'Priority' }],
+    type: 'task_overdue',
+    group: 'Due date is…',
+    label: 'Task is overdue',
+    fields: [],
+  },
+  {
+    type: 'start_date_changed',
+    group: 'Start date is…',
+    label: 'Start date is changed',
+    fields: [],
+  },
+  {
+    type: 'start_date_approaching',
+    group: 'Start date is…',
+    label: 'Start date is approaching',
+    fields: [
+      { key: 'days', kind: 'number', label: 'Days before', min: 1, max: 30 },
+    ],
+  },
+  {
+    type: 'start_date_passed',
+    group: 'Start date is…',
+    label: 'Start date has passed',
+    fields: [],
+  },
+  {
+    type: 'approval_status_changed',
+    group: 'Status is changed',
+    label: 'Approval status is changed',
+    fields: [],
+  },
+  {
+    type: 'task_unblocked',
+    group: 'Status is changed',
+    label: 'Task is no longer blocked',
+    fields: [],
+  },
+  {
+    type: 'task_completion_changed',
+    group: 'Status is changed',
+    label: 'Task or all subtasks completion status is changed',
+    fields: [],
+  },
+  {
+    type: 'task_completed',
+    group: 'Status is changed',
+    label: 'Task is marked complete',
+    fields: [],
+  },
+  {
+    type: 'attachment_added',
+    group: 'Added to task',
+    label: 'Attachment is added',
+    fields: [],
   },
   {
     type: 'comment_added',
-    group: 'Comments',
+    group: 'Added to task',
     label: 'Comment is added',
+    fields: [],
+  },
+  {
+    type: 'collaborator_added',
+    group: 'Added to task',
+    label: 'Collaborator is added',
     fields: [],
   },
 ]
@@ -183,7 +271,7 @@ export function newDraft(project) {
     name: '',
     projectId: project?.id ?? '',
     enabled: true,
-    trigger: newTrigger(TRIGGERS[0].type, project),
+    trigger: newTrigger('task_created', project),
     actions: [newAction(ACTIONS[0].type, project)],
   }
 }
@@ -240,6 +328,8 @@ export function describeTrigger(trigger, project) {
       return `Task is moved to ${valueLabel(def.fields[0], c.sectionId, project)}`
     case 'due_date_approaching':
       return `Due date is ${plural(c.days, 'day')} away`
+    case 'start_date_approaching':
+      return `Start date is ${plural(c.days, 'day')} away`
     case 'priority_changed':
       return `Priority is set to ${valueLabel(def.fields[0], c.priority, project)}`
     default:

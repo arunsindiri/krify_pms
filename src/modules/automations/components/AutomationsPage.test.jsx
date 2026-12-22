@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {
   SAMPLE_PROJECTS,
@@ -164,7 +170,9 @@ describe('AutomationsPage', () => {
     ).toBeInTheDocument()
 
     await user.click(
-      within(editor).getByRole('button', { name: 'Task is created' }),
+      within(editor).getByRole('button', {
+        name: 'Task is added to this project',
+      }),
     )
     await user.click(within(editor).getByRole('button', { name: 'Add action' }))
     await user.click(
@@ -177,6 +185,68 @@ describe('AutomationsPage', () => {
     expect(
       screen.queryByRole('dialog', { name: 'Create automation' }),
     ).not.toBeInTheDocument()
+  })
+
+  it('lists every Asana trigger group and pans and zooms the canvas', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole('heading', { name: 'Triage new tasks' })
+    await user.click(
+      screen.getAllByRole('button', { name: 'Create automation' })[0],
+    )
+    await user.click(screen.getByRole('button', { name: /Roadscope/ }))
+    const editor = screen.getByRole('dialog', { name: 'Create automation' })
+
+    for (const group of [
+      'Task moved',
+      'Task field is changed',
+      'Due date is…',
+      'Start date is…',
+      'Status is changed',
+      'Added to task',
+    ]) {
+      expect(within(editor).getByText(group)).toBeInTheDocument()
+    }
+    for (const trigger of [
+      'Task is added to this project',
+      'Task is assigned',
+      'Task type is changed',
+      'Task name is changed',
+      'Task description is changed',
+      'Due date is changed',
+      'Task is overdue',
+      'Start date is changed',
+      'Start date is approaching',
+      'Start date has passed',
+      'Approval status is changed',
+      'Task is no longer blocked',
+      'Task or all subtasks completion status is changed',
+      'Attachment is added',
+      'Collaborator is added',
+    ]) {
+      expect(
+        within(editor).getByRole('button', { name: trigger }),
+      ).toBeInTheDocument()
+    }
+
+    const canvas = within(editor).getByRole('region', {
+      name: 'Workflow canvas',
+    })
+    expect(within(canvas).getByText('100%')).toBeInTheDocument()
+    await user.click(within(canvas).getByRole('button', { name: 'Zoom in' }))
+    expect(within(canvas).getByText('120%')).toBeInTheDocument()
+    // A touchpad pinch arrives as Ctrl + wheel.
+    fireEvent.wheel(canvas, { ctrlKey: true, deltaY: 50 })
+    expect(within(canvas).queryByText('120%')).not.toBeInTheDocument()
+    // Two-finger scroll moves the canvas without zooming.
+    const flow = within(canvas)
+      .getByText('Tasks in')
+      .closest('[style*="translate"]')
+    const before = flow.style.transform
+    fireEvent.wheel(canvas, { deltaX: 30, deltaY: 40 })
+    expect(flow.style.transform).not.toBe(before)
+    await user.click(within(canvas).getByRole('button', { name: 'Reset view' }))
+    expect(within(canvas).getByText('100%')).toBeInTheDocument()
   })
 
   it('pauses, edits and deletes a rule', async () => {

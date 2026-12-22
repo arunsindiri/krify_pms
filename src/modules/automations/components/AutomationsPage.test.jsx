@@ -32,9 +32,23 @@ function renderPage() {
   )
 }
 
-const rows = () =>
-  within(screen.getByRole('list')).getAllByRole('heading', { level: 3 })
-const names = () => rows().map((h) => h.textContent)
+// Rule rows of the table (the first row is the header).
+const rows = () => screen.getAllByRole('row').slice(1)
+const names = () =>
+  rows().map((row) => within(row).getAllByRole('button')[0].textContent)
+const rowOf = async (name) =>
+  within((await screen.findByRole('button', { name })).closest('tr'))
+// Opens a rule's "⋯" menu and chooses an item.
+async function rowAction(user, name, item) {
+  await user.click(screen.getByRole('button', { name: `${name} actions` }))
+  await user.click(screen.getByRole('menuitem', { name: item }))
+}
+// Opens Filter > group and ticks a choice.
+async function filterBy(user, group, choice) {
+  await user.click(screen.getByRole('button', { name: 'Filter' }))
+  await user.click(screen.getByRole('menuitem', { name: group }))
+  await user.click(screen.getByRole('menuitemcheckbox', { name: choice }))
+}
 
 beforeEach(() => {
   window.localStorage.clear()
@@ -51,49 +65,75 @@ describe('AutomationsPage', () => {
   it('lists the sample automations with their steps', async () => {
     renderPage()
     expect(
-      await screen.findByRole('heading', {
+      await screen.findByRole('button', {
         name: 'Send finished work to review',
       }),
     ).toBeInTheDocument()
     expect(rows()).toHaveLength(6)
     expect(
-      screen.getByText('When: Task is moved to In review'),
+      screen.getByText(/^Task is moved to In review → Assign to Meera Nair/),
     ).toBeInTheDocument()
-    expect(screen.getByText('1. Assign to Meera Nair')).toBeInTheDocument()
+    for (const column of [
+      'Name',
+      'Owner',
+      'Status',
+      'Used by',
+      'Last activity',
+      'Last modified',
+      'Created',
+    ]) {
+      expect(
+        screen.getByRole('columnheader', { name: column }),
+      ).toBeInTheDocument()
+    }
   })
 
-  it('filters by project and status', async () => {
+  it('filters by owner, project and status, sorts and searches', async () => {
     const user = userEvent.setup()
     renderPage()
-    await screen.findByRole('heading', { name: 'Triage new tasks' })
-    await user.selectOptions(
-      screen.getByRole('combobox', { name: 'Project' }),
-      'chits',
-    )
+    await screen.findByRole('button', { name: 'Triage new tasks' })
+    await filterBy(user, 'Used by', 'Chits Mobile App')
     expect(names()).toEqual([
       'Hand QA tasks to the tester',
       'Deadline reminder',
     ])
-    await user.selectOptions(
-      screen.getByRole('combobox', { name: 'Status' }),
-      'paused',
-    )
+    await filterBy(user, 'Status', 'Paused')
     expect(names()).toEqual(['Deadline reminder'])
-    await user.type(
-      screen.getByRole('searchbox', { name: 'Search automations' }),
-      'zzz',
+    await user.click(
+      screen.getByRole('button', { name: 'Clear Used by: Chits Mobile App' }),
     )
+    await user.click(
+      screen.getByRole('button', { name: 'Clear Status: Paused' }),
+    )
+    expect(rows()).toHaveLength(6)
+
+    await user.click(
+      screen.getByRole('button', { name: 'Sort: Last modified (Newest)' }),
+    )
+    await user.click(
+      screen.getByRole('menuitemcheckbox', { name: 'Name (A–Z)' }),
+    )
+    expect(names()).toEqual([...names()].sort((x, y) => x.localeCompare(y)))
+
+    // Nothing here is owned by the signed-in person.
+    await filterBy(user, 'Owner', 'Me')
     expect(
       screen.getByRole('heading', { name: 'No automations match' }),
     ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Clear filters' }))
-    expect(rows()).toHaveLength(6)
+
+    await user.click(screen.getByRole('button', { name: 'Search automations' }))
+    await user.type(
+      screen.getByRole('searchbox', { name: 'Search automations' }),
+      'deadline',
+    )
+    expect(names()).toEqual(['Deadline reminder'])
   })
 
   it('creates a rule on the workflow canvas', async () => {
     const user = userEvent.setup()
     renderPage()
-    await screen.findByRole('heading', { name: 'Triage new tasks' })
+    await screen.findByRole('button', { name: 'Triage new tasks' })
     await user.click(
       screen.getAllByRole('button', { name: 'Create automation' })[0],
     )
@@ -145,22 +185,20 @@ describe('AutomationsPage', () => {
     )
     await user.click(within(editor).getByRole('button', { name: 'Publish' }))
 
-    const row = within(
-      (await screen.findByRole('heading', { name: 'Ship it' })).closest('li'),
-    )
+    const row = await rowOf('Ship it')
     expect(row.getByText('Subzillo')).toBeInTheDocument()
-    expect(row.getByText('When: Task is moved to QA')).toBeInTheDocument()
-    expect(row.getByText('1. Set priority to High')).toBeInTheDocument()
-    expect(row.getByText('2. Comment “Over to QA”')).toBeInTheDocument()
     expect(
-      row.getByText(/Asha Test · 0 runs · Not run yet/),
+      row.getByText('Task is moved to QA → Set priority to High +1 more'),
     ).toBeInTheDocument()
+    expect(row.getByText('Asha Test')).toBeInTheDocument()
+    expect(row.getByText('Active')).toBeInTheDocument()
+    expect(row.getByText('Automation hasn’t run yet')).toBeInTheDocument()
   })
 
   it('shows validation errors and keeps the editor open', async () => {
     const user = userEvent.setup()
     renderPage()
-    await screen.findByRole('heading', { name: 'Triage new tasks' })
+    await screen.findByRole('button', { name: 'Triage new tasks' })
     await user.click(
       screen.getAllByRole('button', { name: 'Create automation' })[0],
     )
@@ -193,7 +231,7 @@ describe('AutomationsPage', () => {
   it('lists every Asana trigger group and pans and zooms the canvas', async () => {
     const user = userEvent.setup()
     renderPage()
-    await screen.findByRole('heading', { name: 'Triage new tasks' })
+    await screen.findByRole('button', { name: 'Triage new tasks' })
     await user.click(
       screen.getAllByRole('button', { name: 'Create automation' })[0],
     )
@@ -256,7 +294,7 @@ describe('AutomationsPage', () => {
     const user = userEvent.setup()
     renderPage()
     await user.click(
-      await screen.findByRole('button', { name: 'Edit Deadline reminder' }),
+      await screen.findByRole('button', { name: 'Deadline reminder' }),
     )
     const editor = screen.getByRole('dialog', { name: 'Edit automation' })
     const steps = () =>
@@ -291,24 +329,19 @@ describe('AutomationsPage', () => {
     expect(within(editor).getByText('2 of 5 actions')).toBeInTheDocument()
   })
 
-  it('pauses, edits and deletes a rule', async () => {
+  it('pauses, edits and deletes a rule from its ⋯ menu', async () => {
     const user = userEvent.setup()
     renderPage()
-    await screen.findByRole('heading', { name: 'Triage new tasks' })
+    await screen.findByRole('button', { name: 'Triage new tasks' })
 
-    const toggle = screen.getByRole('switch', {
-      name: 'Pause Triage new tasks',
-    })
-    await user.click(toggle)
-    await waitFor(() =>
+    await rowAction(user, 'Triage new tasks', 'Pause')
+    await waitFor(async () =>
       expect(
-        screen.getByRole('switch', { name: 'Turn on Triage new tasks' }),
-      ).toHaveAttribute('aria-checked', 'false'),
+        (await rowOf('Triage new tasks')).getByText('Paused'),
+      ).toBeTruthy(),
     )
 
-    await user.click(
-      screen.getByRole('button', { name: 'Edit Triage new tasks' }),
-    )
+    await rowAction(user, 'Triage new tasks', 'Edit')
     const dialog = screen.getByRole('dialog', { name: 'Edit automation' })
     const name = within(dialog).getByRole('textbox', {
       name: 'Automation name',
@@ -319,48 +352,65 @@ describe('AutomationsPage', () => {
       within(dialog).getByRole('button', { name: 'Save changes' }),
     )
     expect(
-      await screen.findByRole('heading', { name: 'Triage v2' }),
+      await screen.findByRole('button', { name: 'Triage v2' }),
     ).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Delete Triage v2' }))
+    await rowAction(user, 'Triage v2', 'Delete')
     await user.click(
       within(
         screen.getByRole('dialog', { name: 'Delete automation?' }),
-      ).getByRole('button', {
-        name: 'Delete',
-      }),
+      ).getByRole('button', { name: 'Delete' }),
     )
     await waitFor(() =>
       expect(
-        screen.queryByRole('heading', { name: 'Triage v2' }),
+        screen.queryByRole('button', { name: 'Triage v2' }),
       ).not.toBeInTheDocument(),
     )
     expect(rows()).toHaveLength(5)
   })
 
-  it('duplicates a rule and resets the sample data', async () => {
+  it('duplicates, copies to a project, copies a link and resets', async () => {
     const user = userEvent.setup()
+    const writeText = vi.fn().mockResolvedValue()
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    })
     renderPage()
-    await screen.findByRole('heading', { name: 'Deadline reminder' })
-    await user.click(
-      screen.getByRole('button', { name: 'Duplicate Deadline reminder' }),
-    )
-    const dialog = screen.getByRole('dialog', { name: 'Create automation' })
+    await screen.findByRole('button', { name: 'Deadline reminder' })
+
+    await rowAction(user, 'Deadline reminder', 'Duplicate')
+    let dialog = screen.getByRole('dialog', { name: 'Create automation' })
     expect(
       within(dialog).getByRole('textbox', { name: 'Automation name' }),
     ).toHaveValue('Deadline reminder (copy)')
     await user.click(within(dialog).getByRole('button', { name: 'Publish' }))
     expect(
-      await screen.findByRole('heading', { name: 'Deadline reminder (copy)' }),
+      await screen.findByRole('button', { name: 'Deadline reminder (copy)' }),
+    ).toBeInTheDocument()
+
+    await user.click(
+      screen.getByRole('button', { name: 'Deadline reminder actions' }),
+    )
+    await user.click(screen.getByRole('menuitem', { name: 'Copy to project' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Subzillo' }))
+    dialog = screen.getByRole('dialog', { name: 'Create automation' })
+    expect(within(dialog).getByText('Subzillo')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+    await rowAction(user, 'Deadline reminder', 'Copy automation link')
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringMatching(/[?&]automation=/),
+    )
+    expect(
+      await screen.findByText('Link to “Deadline reminder” copied'),
     ).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Reset sample data' }))
     await user.click(
       within(
         screen.getByRole('dialog', { name: 'Reset sample data?' }),
-      ).getByRole('button', {
-        name: 'Reset',
-      }),
+      ).getByRole('button', { name: 'Reset' }),
     )
     await waitFor(() => expect(rows()).toHaveLength(6))
   })

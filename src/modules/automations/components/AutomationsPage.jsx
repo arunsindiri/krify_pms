@@ -1,16 +1,21 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowRight,
-  CircleCheck,
+  ArrowUpDown,
   Copy,
   Database,
+  Ellipsis,
+  FolderInput,
+  Link,
+  Filter,
   FolderKanban,
+  Pause,
   Pencil,
+  Play,
   Plus,
-  RotateCcw,
   Search,
   Trash2,
   Workflow,
+  X,
   Zap,
 } from 'lucide-react'
 import { useCurrentUser } from '@/modules/auth'
@@ -30,154 +35,232 @@ import {
   describeAction,
   describeTrigger,
   filterRules,
+  moveDraftToProject,
   newId,
   summarize,
 } from '@/modules/automations/model/automationCatalog'
-import { formatRelative } from '@/shared/lib/format/date'
-import Badge from '@/shared/ui/Badge'
+import { formatRelative, formatShortDate } from '@/shared/lib/format/date'
+import Avatar from '@/shared/ui/Avatar'
 import Button from '@/shared/ui/Button'
 import ConfirmDialog from '@/shared/ui/ConfirmDialog'
 import EmptyState from '@/shared/ui/EmptyState'
 import ErrorState from '@/shared/ui/ErrorState'
+import Menu from '@/shared/ui/Menu'
 import Spinner from '@/shared/ui/Spinner'
 
-const CONTROL =
-  'h-9 rounded-lg border border-border-control bg-surface px-3 text-sm text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus'
-const ICON_BUTTON =
-  'inline-flex size-8 items-center justify-center rounded-lg text-fg-muted hover:bg-page hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus'
+const FOCUS =
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus'
+const TOOLBAR_BUTTON = `inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-fg-secondary hover:bg-surface hover:text-fg ${FOCUS}`
+const ICON_BUTTON = `inline-flex size-8 items-center justify-center rounded-md text-fg-muted hover:bg-surface hover:text-fg ${FOCUS}`
 
-function Metric({ icon: Icon, label, value, detail }) {
+const SORTS = [
+  { id: 'modified', label: 'Last modified (Newest)' },
+  { id: 'newest', label: 'Creation time (Newest)' },
+  { id: 'name', label: 'Name (A–Z)' },
+  { id: 'runs', label: 'Most runs' },
+]
+const STATUSES = [
+  { id: 'all', label: 'Any status' },
+  { id: 'enabled', label: 'Active' },
+  { id: 'paused', label: 'Paused' },
+]
+
+// Summary card, like Asana's "Automation runs" cards.
+function Metric({ label, value, detail }) {
   return (
-    <div className="rounded-xl border border-border bg-surface p-4">
-      <div className="flex items-center justify-between text-sm text-fg-muted">
-        {label}
-        <span className="inline-flex size-8 items-center justify-center rounded-lg bg-brand-subtle text-brand">
-          <Icon aria-hidden="true" className="size-4" />
-        </span>
-      </div>
-      <p className="mt-2 text-2xl font-semibold tracking-tight">{value}</p>
-      <p className="mt-0.5 text-xs text-fg-muted">{detail}</p>
+    <div className="flex min-h-32 flex-col rounded-xl border border-border bg-surface p-4">
+      <p className="text-sm text-fg-secondary">{label}</p>
+      <p className="mt-1 text-2xl font-semibold tracking-tight">{value}</p>
+      <p className="mt-auto pt-3 text-xs text-fg-muted">{detail}</p>
     </div>
   )
 }
 
-function Switch({ checked, label, onChange, disabled }) {
+// An active filter, shown as a chip that clears it ("Filter: Owner ×").
+function FilterChip({ label, onClear }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-60 ${checked ? 'bg-brand' : 'bg-border-control'}`}
-    >
-      <span
-        aria-hidden="true"
-        className={`inline-block size-4 rounded-full bg-surface shadow-xs transition-transform ${checked ? 'translate-x-4.5' : 'translate-x-0.5'}`}
-      />
-    </button>
-  )
-}
-
-function Step({ children, tone }) {
-  return (
-    <span
-      className={`inline-flex max-w-full items-center rounded-md px-2 py-0.5 text-xs font-medium ${tone === 'trigger' ? 'bg-brand-subtle text-brand' : 'bg-page text-fg-secondary'}`}
-    >
-      <span className="truncate">{children}</span>
+    <span className="inline-flex h-8 items-center gap-1 rounded-md bg-brand-subtle pr-1 pl-2.5 text-sm font-medium text-brand">
+      <Filter aria-hidden="true" className="size-3.5" />
+      {label}
+      <button
+        type="button"
+        aria-label={`Clear ${label}`}
+        onClick={onClear}
+        className={`inline-flex size-6 items-center justify-center rounded hover:bg-brand/10 ${FOCUS}`}
+      >
+        <X aria-hidden="true" className="size-3.5" />
+      </button>
     </span>
   )
 }
+
+// One line naming what the rule does: "Task is moved to QA → Assign to Meera Nair +1".
+function stepsSummary(rule, project, projects) {
+  const steps = rule.actions.map((a) => describeAction(a, project, projects))
+  const first = steps[0] ?? ''
+  const more = steps.length > 1 ? ` +${steps.length - 1} more` : ''
+  return {
+    short: `${describeTrigger(rule.trigger, project)} → ${first}${more}`,
+    full: [
+      `When: ${describeTrigger(rule.trigger, project)}`,
+      ...steps.map((s, i) => `${i + 1}. ${s}`),
+    ].join('\n'),
+  }
+}
+
+// The address that opens this automation's editor (see AutomationsPage).
+const automationLink = (id) => {
+  const url = new URL(window.location.href)
+  url.search = ''
+  url.hash = ''
+  url.searchParams.set('automation', id)
+  return url.toString()
+}
+
+const relative = (value) => (value ? formatRelative(value) : '—')
 
 function RuleRow({
   rule,
   project,
   projects,
+  onOpen,
   onToggle,
-  onEdit,
   onDuplicate,
+  onCopyLink,
+  onCopyToProject,
   onDelete,
 }) {
-  const lastRun = rule.lastRunAt
-    ? `Last ran ${formatRelative(rule.lastRunAt)}`
-    : 'Not run yet'
+  const summary = stepsSummary(rule, project, projects)
   return (
-    <li className="flex flex-wrap items-start gap-4 px-5 py-4">
-      <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-page text-brand">
-        <Workflow aria-hidden="true" className="size-5" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 className="font-semibold break-words">{rule.name}</h3>
-          <Badge variant={rule.enabled ? 'success' : 'neutral'}>
-            {rule.enabled ? 'On' : 'Paused'}
-          </Badge>
-          <Badge variant="brand">{project?.name ?? 'Unknown project'}</Badge>
+    <tr className="group border-b border-border last:border-b-0 hover:bg-page/60">
+      <td className="py-3 pr-4 pl-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full border border-border text-fg-muted">
+            <Zap aria-hidden="true" className="size-3.5" />
+          </span>
+          <div className="min-w-0">
+            <button
+              type="button"
+              onClick={onOpen}
+              className={`block max-w-full truncate text-left font-medium text-fg hover:underline ${FOCUS}`}
+            >
+              {rule.name}
+            </button>
+            <p className="truncate text-xs text-fg-muted" title={summary.full}>
+              {summary.short}
+            </p>
+          </div>
         </div>
-        <div
-          className="mt-2 flex flex-wrap items-center gap-1.5"
-          aria-label="Rule steps"
+      </td>
+      <td className="py-3 pr-4">
+        <span className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-page py-0.5 pr-2 pl-0.5 text-sm">
+          <Avatar name={rule.createdBy} size="sm" decorative />
+          <span className="truncate">{rule.createdBy}</span>
+        </span>
+      </td>
+      <td className="py-3 pr-4">
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-sm ${rule.enabled ? 'bg-success-subtle text-success' : 'bg-page text-fg-muted'}`}
         >
-          <Step tone="trigger">
-            When: {describeTrigger(rule.trigger, project)}
-          </Step>
-          {rule.actions.map((action, i) => (
-            <span key={action.id} className="inline-flex items-center gap-1.5">
-              <ArrowRight
-                aria-hidden="true"
-                className="size-3.5 text-fg-muted"
-              />
-              <Step>
-                {rule.actions.length > 1 ? `${i + 1}. ` : ''}
-                {describeAction(action, project, projects)}
-              </Step>
-            </span>
-          ))}
-        </div>
-        <p className="mt-2 text-xs text-fg-muted">
-          {rule.createdBy} · {rule.runCount ?? 0} runs · {lastRun}
-        </p>
-      </div>
-      <div className="flex items-center gap-1">
-        <Switch
-          checked={rule.enabled}
-          label={`${rule.enabled ? 'Pause' : 'Turn on'} ${rule.name}`}
-          onChange={onToggle}
+          <span
+            aria-hidden="true"
+            className={`size-1.5 rounded-full ${rule.enabled ? 'bg-success' : 'bg-fg-muted'}`}
+          />
+          {rule.enabled ? 'Active' : 'Paused'}
+        </span>
+      </td>
+      <td className="py-3 pr-4">
+        <span className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-page px-2 py-0.5 text-sm">
+          <FolderKanban
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-fg-muted"
+          />
+          <span className="truncate">{project?.name ?? 'Unknown project'}</span>
+        </span>
+      </td>
+      <td className="py-3 pr-4 text-sm text-fg-secondary">
+        <span className="block truncate">
+          {rule.lastRunAt
+            ? `Ran ${formatRelative(rule.lastRunAt)}`
+            : 'Automation hasn’t run yet'}
+        </span>
+        <span className="block text-xs text-fg-muted">
+          {rule.runCount ?? 0} runs
+        </span>
+      </td>
+      <td className="hidden py-3 pr-4 text-sm whitespace-nowrap text-fg-secondary 2xl:table-cell">
+        {relative(rule.updatedAt ?? rule.createdAt)}
+      </td>
+      <td className="hidden py-3 pr-4 text-sm whitespace-nowrap text-fg-secondary 2xl:table-cell">
+        {relative(rule.createdAt)}
+      </td>
+      <td className="py-3 pr-2 text-right">
+        <Menu
+          label={`${rule.name} actions`}
+          items={[
+            { id: 'edit', label: 'Edit', icon: Pencil, onSelect: onOpen },
+            {
+              id: 'link',
+              label: 'Copy automation link',
+              icon: Link,
+              onSelect: onCopyLink,
+            },
+            {
+              id: 'duplicate',
+              label: 'Duplicate',
+              icon: Copy,
+              onSelect: onDuplicate,
+            },
+            {
+              id: 'copy-to-project',
+              label: 'Copy to project',
+              icon: FolderInput,
+              children: projects
+                .filter((p) => p.id !== rule.projectId)
+                .map((p) => ({
+                  id: `copy-${p.id}`,
+                  label: p.name,
+                  onSelect: () => onCopyToProject(p),
+                })),
+            },
+            {
+              id: 'toggle',
+              label: rule.enabled ? 'Pause' : 'Turn on',
+              icon: rule.enabled ? Pause : Play,
+              separatorBefore: true,
+              onSelect: () => onToggle(!rule.enabled),
+            },
+            {
+              id: 'delete',
+              label: 'Delete',
+              icon: Trash2,
+              danger: true,
+              separatorBefore: true,
+              onSelect: onDelete,
+            },
+          ]}
+          renderTrigger={(props) => (
+            <button
+              type="button"
+              aria-label={`${rule.name} actions`}
+              className={ICON_BUTTON}
+              {...props}
+            >
+              <Ellipsis aria-hidden="true" className="size-4" />
+            </button>
+          )}
         />
-        <button
-          type="button"
-          className={`${ICON_BUTTON} ml-2`}
-          aria-label={`Edit ${rule.name}`}
-          onClick={onEdit}
-        >
-          <Pencil aria-hidden="true" className="size-4" />
-        </button>
-        <button
-          type="button"
-          className={ICON_BUTTON}
-          aria-label={`Duplicate ${rule.name}`}
-          onClick={onDuplicate}
-        >
-          <Copy aria-hidden="true" className="size-4" />
-        </button>
-        <button
-          type="button"
-          className={`${ICON_BUTTON} hover:bg-danger-subtle hover:text-danger`}
-          aria-label={`Delete ${rule.name}`}
-          onClick={onDelete}
-        >
-          <Trash2 aria-hidden="true" className="size-4" />
-        </button>
-      </div>
-    </li>
+      </td>
+    </tr>
   )
 }
 
 /**
- * Workspace automations: rules that react to task events in a project and run
- * one or more actions. Frontend preview on sample data (see automationDb.js):
- * rules are stored in this browser and are not executed.
+ * Workspace automations, laid out like Asana's Automations page: filters,
+ * sort and search beside the title, summary cards, then a table of rules that
+ * react to task events in a project and run one or more actions. Frontend
+ * preview on sample data (see automationDb.js): rules are stored in this
+ * browser and are not executed.
  */
 function AutomationsPage() {
   const { me } = useCurrentUser()
@@ -189,10 +272,13 @@ function AutomationsPage() {
   const remove = useDeleteAutomation()
   const reset = useResetAutomations()
 
+  const [owner, setOwner] = useState('anyone')
   const [projectId, setProjectId] = useState('')
   const [status, setStatus] = useState('all')
   const [search, setSearch] = useState('')
-  const [sort, setSort] = useState('newest')
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [sort, setSort] = useState('modified')
+  const [notice, setNotice] = useState('')
   // While the editor is open: { projectId } to create, { rule } to edit,
   // { copyOf } to duplicate.
   const [builder, setBuilder] = useState(null)
@@ -210,15 +296,27 @@ function AutomationsPage() {
     const byId = new Map(projects.map((p) => [p.id, p]))
     return (id) => byId.get(id)
   }, [projects])
-  const visible = useMemo(
-    () => filterRules(rules, { projectId, status, search, sort }, projectOf),
-    [rules, projectId, status, search, sort, projectOf],
+  const visible = useMemo(() => {
+    const mine =
+      owner === 'me' ? rules.filter((r) => r.createdBy === author) : rules
+    return filterRules(mine, { projectId, status, search, sort }, projectOf)
+  }, [rules, owner, author, projectId, status, search, sort, projectOf])
+  const totals = summarize(rules)
+  const firstCreated = rules
+    .map((r) => String(r.createdAt ?? ''))
+    .filter(Boolean)
+    .sort()[0]
+  const lastRun = rules
+    .map((r) => String(r.lastRunAt ?? ''))
+    .filter(Boolean)
+    .sort()
+    .at(-1)
+
+  const filtered = Boolean(
+    owner !== 'anyone' || projectId || status !== 'all' || search.trim(),
   )
-  const totals = summarize(
-    projectId ? rules.filter((r) => r.projectId === projectId) : rules,
-  )
-  const filtered = Boolean(projectId || status !== 'all' || search.trim())
   const clearFilters = () => {
+    setOwner('anyone')
     setProjectId('')
     setStatus('all')
     setSearch('')
@@ -232,14 +330,46 @@ function AutomationsPage() {
     setPicking(false)
     setBuilder({ projectId: id })
   }
-  const duplicate = (rule) =>
+  const copyOf = (rule) => ({
+    ...rule,
+    name: `${rule.name} (copy)`,
+    actions: rule.actions.map((a) => ({ ...a, id: newId('act') })),
+  })
+  const duplicate = (rule) => setBuilder({ copyOf: copyOf(rule) })
+  // Like Asana's "Copy to project": the same steps in another project, whose
+  // sections and people replace this project's.
+  const copyToProject = (rule, target) =>
     setBuilder({
-      copyOf: {
-        ...rule,
-        name: `${rule.name} (copy)`,
-        actions: rule.actions.map((a) => ({ ...a, id: newId('act') })),
-      },
+      copyOf: { ...moveDraftToProject(copyOf(rule), target), name: rule.name },
     })
+  const copyLink = async (rule) => {
+    try {
+      await navigator.clipboard.writeText(automationLink(rule.id))
+      setNotice(`Link to “${rule.name}” copied`)
+    } catch {
+      setNotice('The link could not be copied')
+    }
+  }
+  useEffect(() => {
+    if (!notice) return undefined
+    const timer = setTimeout(() => setNotice(''), 3000)
+    return () => clearTimeout(timer)
+  }, [notice])
+
+  // A copied link (?automation=<id>) opens that automation's editor once the
+  // rules are loaded, then the address goes back to the plain page.
+  const linkedId = useRef(
+    new URLSearchParams(window.location.search).get('automation'),
+  )
+  useEffect(() => {
+    if (!linkedId.current || !rules.length) return
+    const rule = rules.find((r) => r.id === linkedId.current)
+    linkedId.current = null
+    const url = new URL(window.location.href)
+    url.searchParams.delete('automation')
+    window.history.replaceState(window.history.state, '', url)
+    if (rule) setBuilder({ rule })
+  }, [rules])
   const askDelete = (rule) =>
     setConfirm({
       title: 'Delete automation?',
@@ -261,6 +391,41 @@ function AutomationsPage() {
   const sampleData = hasAutomationSampleData()
   const loading = projectsQuery.isPending || rulesQuery.isPending
   const failed = projectsQuery.isError || rulesQuery.isError
+
+  const filterItems = [
+    {
+      id: 'owner',
+      label: 'Owner',
+      children: [
+        { id: 'anyone', label: 'Anyone', value: 'anyone' },
+        { id: 'me', label: 'Me', value: 'me' },
+      ].map((o) => ({
+        ...o,
+        checked: owner === o.value,
+        onSelect: () => setOwner(o.value),
+      })),
+    },
+    {
+      id: 'project',
+      label: 'Used by',
+      children: [{ id: '', name: 'All projects' }, ...projects].map((p) => ({
+        id: `project-${p.id || 'all'}`,
+        label: p.name,
+        checked: projectId === p.id,
+        onSelect: () => setProjectId(p.id),
+      })),
+    },
+    {
+      id: 'status',
+      label: 'Status',
+      children: STATUSES.map((s) => ({
+        id: `status-${s.id}`,
+        label: s.label,
+        checked: status === s.id,
+        onSelect: () => setStatus(s.id),
+      })),
+    },
+  ]
 
   let body
   if (loading) {
@@ -286,7 +451,7 @@ function AutomationsPage() {
         title={filtered ? 'No automations match' : 'No automations yet'}
         description={
           filtered
-            ? 'Try another project, status or search.'
+            ? 'Try another owner, project, status or search.'
             : 'Automate routine work: choose a trigger, then the actions that should follow.'
         }
         actions={
@@ -308,147 +473,208 @@ function AutomationsPage() {
     )
   } else {
     body = (
-      <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
-        {visible.map((rule) => (
-          <RuleRow
-            key={rule.id}
-            rule={rule}
-            project={projectOf(rule.projectId)}
-            projects={projects}
-            onToggle={(enabled) => toggle.mutate({ id: rule.id, enabled })}
-            onEdit={() => setBuilder({ rule })}
-            onDuplicate={() => duplicate(rule)}
-            onDelete={() => askDelete(rule)}
-          />
-        ))}
-      </ul>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[46rem] table-fixed text-left">
+          <thead>
+            <tr className="border-b border-border text-xs font-medium text-fg-muted">
+              <th scope="col" className="py-2.5 pr-4 pl-4 font-medium">
+                Name
+              </th>
+              <th scope="col" className="w-40 py-2.5 pr-4 font-medium">
+                Owner
+              </th>
+              <th scope="col" className="w-28 py-2.5 pr-4 font-medium">
+                Status
+              </th>
+              <th scope="col" className="w-40 py-2.5 pr-4 font-medium">
+                Used by
+              </th>
+              <th scope="col" className="w-44 py-2.5 pr-4 font-medium">
+                Last activity
+              </th>
+              <th
+                scope="col"
+                className="hidden w-28 py-2.5 pr-4 font-medium 2xl:table-cell"
+              >
+                Last modified
+              </th>
+              <th
+                scope="col"
+                className="hidden w-28 py-2.5 pr-4 font-medium 2xl:table-cell"
+              >
+                Created
+              </th>
+              <th scope="col" className="w-12 py-2.5 pr-2">
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((rule) => (
+              <RuleRow
+                key={rule.id}
+                rule={rule}
+                project={projectOf(rule.projectId)}
+                projects={projects}
+                onOpen={() => setBuilder({ rule })}
+                onToggle={(enabled) => toggle.mutate({ id: rule.id, enabled })}
+                onDuplicate={() => duplicate(rule)}
+                onCopyLink={() => copyLink(rule)}
+                onCopyToProject={(target) => copyToProject(rule, target)}
+                onDelete={() => askDelete(rule)}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
     )
   }
 
+  const projectName = projects.find((p) => p.id === projectId)?.name
+  const statusName = STATUSES.find((s) => s.id === status)?.label
+
   return (
-    <div className="min-h-full bg-page px-5 py-7 sm:px-8 lg:px-10">
+    <div className="min-h-full bg-page px-5 py-6 sm:px-8 lg:px-10">
       <div className="mx-auto max-w-6xl">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex size-10 items-center justify-center rounded-xl bg-brand-subtle text-brand">
-              <Workflow aria-hidden="true" className="size-5" />
-            </span>
-            <div>
-              <h1 className="text-2xl font-semibold tracking-tight">
-                Automations
-              </h1>
-              <p className="text-sm text-fg-muted">
-                Rules that keep project work moving: when something happens, the
-                actions follow.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {sampleData && (
-              <Button variant="secondary" onClick={askReset} disabled={loading}>
-                <RotateCcw aria-hidden="true" className="size-4" />
-                Reset sample data
-              </Button>
+        {/* Title row with filter, sort, search and create, like Asana. */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-border pb-4">
+          <h1 className="mr-auto text-2xl font-semibold tracking-tight">
+            Automations
+          </h1>
+          {owner === 'me' && (
+            <FilterChip label="Owner: Me" onClear={() => setOwner('anyone')} />
+          )}
+          {projectId && (
+            <FilterChip
+              label={`Used by: ${projectName ?? 'project'}`}
+              onClear={() => setProjectId('')}
+            />
+          )}
+          {status !== 'all' && (
+            <FilterChip
+              label={`Status: ${statusName}`}
+              onClear={() => setStatus('all')}
+            />
+          )}
+          <Menu
+            label="Filter automations"
+            items={filterItems}
+            renderTrigger={(props) => (
+              <button type="button" className={TOOLBAR_BUTTON} {...props}>
+                <Filter aria-hidden="true" className="size-4" />
+                Filter
+              </button>
             )}
-            <Button
-              onClick={openCreate}
-              disabled={loading || failed || !projects.length}
+          />
+          <Menu
+            label="Sort automations"
+            items={SORTS.map((s) => ({
+              id: s.id,
+              label: s.label,
+              checked: sort === s.id,
+              onSelect: () => setSort(s.id),
+            }))}
+            renderTrigger={(props) => (
+              <button type="button" className={TOOLBAR_BUTTON} {...props}>
+                <ArrowUpDown aria-hidden="true" className="size-4" />
+                Sort: {SORTS.find((s) => s.id === sort)?.label}
+              </button>
+            )}
+          />
+          {searchOpen || search ? (
+            <label className="relative">
+              <Search
+                aria-hidden="true"
+                className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-fg-muted"
+              />
+              <input
+                type="search"
+                autoFocus
+                aria-label="Search automations"
+                placeholder="Search automations"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onBlur={() => setSearchOpen(false)}
+                className={`h-8 w-52 rounded-md border border-border-control bg-surface pr-2 pl-8 text-sm text-fg placeholder:text-fg-muted ${FOCUS}`}
+              />
+            </label>
+          ) : (
+            <button
+              type="button"
+              aria-label="Search automations"
+              className={ICON_BUTTON}
+              onClick={() => setSearchOpen(true)}
             >
-              <Plus aria-hidden="true" className="size-4" />
-              Create automation
-            </Button>
-          </div>
+              <Search aria-hidden="true" className="size-4" />
+            </button>
+          )}
+          <Button
+            onClick={openCreate}
+            disabled={loading || failed || !projects.length}
+          >
+            <Plus aria-hidden="true" className="size-4" />
+            Create automation
+          </Button>
         </div>
 
-        <p className="mt-4 flex items-start gap-2 rounded-lg bg-warning-subtle px-3 py-2 text-sm text-fg-secondary">
+        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-warning-subtle px-3 py-2 text-sm text-fg-secondary">
           <Database
             aria-hidden="true"
-            className="mt-0.5 size-4 shrink-0 text-warning"
+            className="size-4 shrink-0 text-warning"
           />
-          {sampleData
-            ? 'Frontend preview with sample data. Changes are saved in this browser only, and rules don’t run until the automation backend is connected.'
-            : 'The automation backend isn’t connected yet, so there are no projects to automate and rules don’t run.'}
-        </p>
+          <span className="min-w-0 flex-1">
+            {sampleData
+              ? 'Frontend preview with sample data. Changes are saved in this browser only, and rules don’t run until the automation backend is connected.'
+              : 'The automation backend isn’t connected yet, so there are no projects to automate and rules don’t run.'}
+          </span>
+          {sampleData && (
+            <button
+              type="button"
+              onClick={askReset}
+              disabled={loading}
+              className={`rounded font-semibold text-fg underline-offset-2 hover:underline ${FOCUS}`}
+            >
+              Reset sample data
+            </button>
+          )}
+        </div>
 
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Metric
-            icon={Workflow}
+            label="Automation runs"
+            value={totals.runs}
+            detail={
+              firstCreated
+                ? `Since ${formatShortDate(firstCreated.slice(0, 10))}`
+                : 'No automations yet'
+            }
+          />
+          <Metric
             label="Automations"
             value={totals.total}
-            detail={projectId ? 'In this project' : 'Across all projects'}
+            detail={`${totals.enabled} active · ${totals.total - totals.enabled} paused`}
           />
           <Metric
-            icon={CircleCheck}
-            label="Turned on"
-            value={totals.enabled}
-            detail={`${totals.total - totals.enabled} paused`}
-          />
-          <Metric
-            icon={Zap}
-            label="Runs"
-            value={totals.runs}
-            detail="Sample statistics"
-          />
-          <Metric
-            icon={FolderKanban}
             label="Projects"
             value={totals.projects}
-            detail="With at least one rule"
+            detail="With at least one automation"
+          />
+          <Metric
+            label="Last run"
+            value={lastRun ? formatRelative(lastRun) : '—'}
+            detail="Most recent automation run"
           />
         </div>
 
-        <div className="mt-8 flex flex-wrap items-center gap-2">
-          <h2 className="mr-auto text-lg font-semibold">Rules</h2>
-          <label className="relative">
-            <Search
-              aria-hidden="true"
-              className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-            />
-            <input
-              type="search"
-              aria-label="Search automations"
-              placeholder="Search rules"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className={`${CONTROL} w-48 pl-9`}
-            />
-          </label>
-          <select
-            aria-label="Project"
-            className={CONTROL}
-            value={projectId}
-            onChange={(e) => setProjectId(e.target.value)}
-          >
-            <option value="">All projects</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Status"
-            className={CONTROL}
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-          >
-            <option value="all">Any status</option>
-            <option value="enabled">On</option>
-            <option value="paused">Paused</option>
-          </select>
-          <select
-            aria-label="Sort"
-            className={CONTROL}
-            value={sort}
-            onChange={(e) => setSort(e.target.value)}
-          >
-            <option value="newest">Newest first</option>
-            <option value="name">Name</option>
-            <option value="runs">Most runs</option>
-          </select>
+        <div className="mt-6 rounded-xl border border-border bg-surface">
+          {body}
         </div>
-
-        <div className="mt-4">{body}</div>
+        <p
+          role="status"
+          className={`fixed bottom-6 left-1/2 -translate-x-1/2 rounded-lg bg-fg px-3 py-2 text-sm text-surface shadow-lg transition-opacity ${notice ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+        >
+          {notice}
+        </p>
       </div>
 
       {picking && (

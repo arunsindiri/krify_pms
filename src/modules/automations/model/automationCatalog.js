@@ -682,7 +682,7 @@ export function ruleName(draft, project, projects) {
 /**
  * Filters and sorts rules for the list.
  * @param {object[]} rules
- * @param {{ projectId?: string, status?: 'all'|'enabled'|'paused', search?: string, sort?: 'newest'|'name'|'runs' }} options
+ * @param {{ projectId?: string, status?: 'all'|'enabled'|'paused', search?: string, sort?: 'modified'|'newest'|'name'|'runs' }} options
  * @param {(projectId: string) => object | undefined} projectOf
  */
 export function filterRules(rules, options, projectOf) {
@@ -714,6 +714,10 @@ export function filterRules(rules, options, projectOf) {
     {
       newest: (a, b) =>
         String(b.createdAt).localeCompare(String(a.createdAt)) || byName(a, b),
+      modified: (a, b) =>
+        String(b.updatedAt ?? b.createdAt).localeCompare(
+          String(a.updatedAt ?? a.createdAt),
+        ) || byName(a, b),
       name: byName,
       runs: (a, b) => (b.runCount ?? 0) - (a.runCount ?? 0) || byName(a, b),
     }[sort] ?? byName

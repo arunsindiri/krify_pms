@@ -90,7 +90,15 @@ function Step({ children, tone }) {
   )
 }
 
-function RuleRow({ rule, project, onToggle, onEdit, onDuplicate, onDelete }) {
+function RuleRow({
+  rule,
+  project,
+  projects,
+  onToggle,
+  onEdit,
+  onDuplicate,
+  onDelete,
+}) {
   const lastRun = rule.lastRunAt
     ? `Last ran ${formatRelative(rule.lastRunAt)}`
     : 'Not run yet'
@@ -122,7 +130,7 @@ function RuleRow({ rule, project, onToggle, onEdit, onDuplicate, onDelete }) {
               />
               <Step>
                 {rule.actions.length > 1 ? `${i + 1}. ` : ''}
-                {describeAction(action, project)}
+                {describeAction(action, project, projects)}
               </Step>
             </span>
           ))}
@@ -306,6 +314,7 @@ function AutomationsPage() {
             key={rule.id}
             rule={rule}
             project={projectOf(rule.projectId)}
+            projects={projects}
             onToggle={(enabled) => toggle.mutate({ id: rule.id, enabled })}
             onEdit={() => setBuilder({ rule })}
             onDuplicate={() => duplicate(rule)}

@@ -13,12 +13,16 @@
 //
 // Each trigger and action lists the settings (`fields`) it needs. A field's
 // `kind` says where its choices come from: the rule's project (`section`,
-// `member`), a fixed list (`priority`), or free input (`number`, `text`).
+// `member`), the workspace (`project`), a fixed list (`priority`, or `choice`
+// with its own `options` and `default`), or free input (`number`, `text`).
+// A `choice` with no saved value counts as its `default`, so a rule saved
+// before the field existed keeps working.
 // `group` is the heading the workflow editor lists the option under.
 
 export const MAX_ACTIONS = 5
 export const NAME_MAX = 120
 export const COMMENT_MAX = 500
+export const TEXT_MAX = 2000
 
 export const PRIORITIES = [
   { id: 'urgent', label: 'Urgent' },
@@ -156,23 +160,81 @@ export const TRIGGERS = [
   },
 ]
 
+// Grouped, named and ordered like Asana's action list. Ids never change: saved
+// rules refer to them, so older ids keep their meaning under the new names
+// (mark_complete now also marks incomplete; add_collaborator also removes).
 export const ACTIONS = [
-  {
-    type: 'assign_task',
-    group: 'Update task fields',
-    label: 'Assign task',
-    fields: [{ key: 'memberId', kind: 'member', label: 'Assignee' }],
-  },
   {
     type: 'move_to_section',
     group: 'Move task',
-    label: 'Move to section',
+    label: 'Move to a section…',
     fields: [{ key: 'sectionId', kind: 'section', label: 'Section' }],
   },
   {
+    type: 'add_to_project',
+    group: 'Move task',
+    label: 'Move or add to project…',
+    fields: [
+      {
+        key: 'mode',
+        kind: 'choice',
+        label: 'Move or add',
+        options: [
+          { id: 'add', name: 'Add to project (keep it here too)' },
+          { id: 'move', name: 'Move to project' },
+        ],
+        default: 'add',
+      },
+      { key: 'projectId', kind: 'project', label: 'Project' },
+    ],
+  },
+  {
+    type: 'remove_from_project',
+    group: 'Move task',
+    label: 'Remove task from the project',
+    fields: [],
+  },
+  {
+    type: 'draft_ai_update',
+    group: 'Change status',
+    label: 'Draft an update with AI…',
+    fields: [
+      {
+        key: 'instructions',
+        kind: 'text',
+        label: 'Instructions',
+        maxLength: TEXT_MAX,
+        placeholder: 'What should the update cover?',
+      },
+    ],
+  },
+  {
+    type: 'mark_complete',
+    group: 'Change status',
+    label: 'Change completion status to…',
+    fields: [
+      {
+        key: 'status',
+        kind: 'choice',
+        label: 'Completion status',
+        options: [
+          { id: 'complete', name: 'Complete' },
+          { id: 'incomplete', name: 'Incomplete' },
+        ],
+        default: 'complete',
+      },
+    ],
+  },
+  {
+    type: 'assign_task',
+    group: 'Change task field to…',
+    label: 'Change assignee to…',
+    fields: [{ key: 'memberId', kind: 'member', label: 'Assignee' }],
+  },
+  {
     type: 'set_due_date',
-    group: 'Update task fields',
-    label: 'Set due date',
+    group: 'Change task field to…',
+    label: 'Change due date to…',
     fields: [
       {
         key: 'daysFromNow',
@@ -184,30 +246,141 @@ export const ACTIONS = [
     ],
   },
   {
-    type: 'set_priority',
-    group: 'Update task fields',
-    label: 'Set priority',
-    fields: [{ key: 'priority', kind: 'priority', label: 'Priority' }],
-  },
-  {
-    type: 'add_collaborator',
-    group: 'Collaborate',
-    label: 'Add collaborator',
-    fields: [{ key: 'memberId', kind: 'member', label: 'Collaborator' }],
-  },
-  {
-    type: 'add_comment',
-    group: 'Collaborate',
-    label: 'Add a comment',
+    type: 'set_task_name',
+    group: 'Change task field to…',
+    label: 'Set task name to',
     fields: [
-      { key: 'text', kind: 'text', label: 'Comment', maxLength: COMMENT_MAX },
+      {
+        key: 'text',
+        kind: 'text',
+        label: 'Task name',
+        maxLength: NAME_MAX,
+        placeholder: 'New task name',
+        rows: 1,
+      },
     ],
   },
   {
-    type: 'mark_complete',
-    group: 'Status',
-    label: 'Mark task complete',
+    type: 'set_task_description',
+    group: 'Change task field to…',
+    label: 'Set task description to',
+    fields: [
+      {
+        key: 'text',
+        kind: 'text',
+        label: 'Description',
+        maxLength: TEXT_MAX,
+        placeholder: 'New task description',
+      },
+    ],
+  },
+  {
+    type: 'set_priority',
+    group: 'Change task field to…',
+    label: 'Change priority to…',
+    fields: [{ key: 'priority', kind: 'priority', label: 'Priority' }],
+  },
+  {
+    type: 'create_task',
+    group: 'Create new',
+    label: 'Create a task…',
+    fields: [
+      {
+        key: 'name',
+        kind: 'text',
+        label: 'Task name',
+        maxLength: NAME_MAX,
+        placeholder: 'Name of the new task',
+        rows: 1,
+      },
+      { key: 'sectionId', kind: 'section', label: 'Section' },
+    ],
+  },
+  {
+    type: 'create_subtasks',
+    group: 'Create new',
+    label: 'Create subtasks…',
+    fields: [
+      {
+        key: 'names',
+        kind: 'text',
+        label: 'Subtasks',
+        maxLength: TEXT_MAX,
+        placeholder: 'One subtask per line',
+      },
+    ],
+  },
+  {
+    type: 'create_approval',
+    group: 'Create new',
+    label: 'Create approvals…',
+    fields: [
+      {
+        key: 'name',
+        kind: 'text',
+        label: 'Approval name',
+        maxLength: NAME_MAX,
+        placeholder: 'What needs approving?',
+        rows: 1,
+      },
+      { key: 'memberId', kind: 'member', label: 'Approver' },
+    ],
+  },
+  {
+    type: 'convert_to_project',
+    group: 'Convert task to…',
+    label: 'Convert task to project',
     fields: [],
+  },
+  {
+    type: 'set_task_type',
+    group: 'Convert task to…',
+    label: 'Set task type to',
+    fields: [
+      {
+        key: 'taskType',
+        kind: 'choice',
+        label: 'Task type',
+        options: [
+          { id: 'task', name: 'Task' },
+          { id: 'milestone', name: 'Milestone' },
+          { id: 'approval', name: 'Approval' },
+        ],
+        default: 'milestone',
+      },
+    ],
+  },
+  {
+    type: 'add_comment',
+    group: 'Add to task',
+    label: 'Add comment',
+    fields: [
+      {
+        key: 'text',
+        kind: 'text',
+        label: 'Comment',
+        maxLength: COMMENT_MAX,
+        placeholder: 'Write the comment to post',
+      },
+    ],
+  },
+  {
+    type: 'add_collaborator',
+    group: 'Add to task',
+    label: 'Add or remove collaborators',
+    fields: [
+      {
+        key: 'mode',
+        kind: 'choice',
+        label: 'Add or remove',
+        options: [
+          { id: 'add', name: 'Add' },
+          { id: 'remove', name: 'Remove' },
+        ],
+        default: 'add',
+      },
+      { key: 'memberId', kind: 'member', label: 'Collaborator' },
+    ],
   },
 ]
 
@@ -247,6 +420,8 @@ function defaultConfig(def, project) {
     else if (field.kind === 'member')
       config[field.key] = project?.members[0]?.id ?? ''
     else if (field.kind === 'priority') config[field.key] = PRIORITIES[1].id
+    else if (field.kind === 'choice')
+      config[field.key] = field.default ?? field.options[0].id
     else if (field.kind === 'number')
       config[field.key] = Math.max(field.min ?? 1, 1)
     else config[field.key] = ''
@@ -272,7 +447,7 @@ export function newDraft(project) {
     projectId: project?.id ?? '',
     enabled: true,
     trigger: newTrigger('task_created', project),
-    actions: [newAction(ACTIONS[0].type, project)],
+    actions: [newAction('assign_task', project)],
   }
 }
 
@@ -299,7 +474,14 @@ export function moveDraftToProject(draft, project) {
   }
 }
 
-function valueLabel(field, value, project) {
+function valueLabel(field, value, project, projects) {
+  if (field.kind === 'choice') {
+    const id = value ?? field.default
+    return field.options.find((o) => o.id === id)?.name ?? id
+  }
+  if (field.kind === 'project') {
+    return projects?.find((p) => p.id === value)?.name ?? 'another project'
+  }
   if (field.kind === 'section') {
     return (
       project?.sections.find((s) => s.id === value)?.name ?? 'a missing section'
@@ -337,8 +519,16 @@ export function describeTrigger(trigger, project) {
   }
 }
 
-/** One readable line for an action, e.g. "Assign to Priya Sharma". */
-export function describeAction(action, project) {
+const quote = (value, max = 40) => {
+  const text = String(value ?? '').trim()
+  return text.length > max ? `“${text.slice(0, max)}…”` : `“${text}”`
+}
+
+/**
+ * One readable line for an action, e.g. "Assign to Priya Sharma".
+ * `projects` (all of them) names the target of "Move or add to project".
+ */
+export function describeAction(action, project, projects) {
   const def = actionDef(action?.type)
   if (!def) return 'Unknown action'
   const c = action.config ?? {}
@@ -354,14 +544,42 @@ export function describeAction(action, project) {
         : `Set due date ${plural(c.daysFromNow, 'day')} out`
     case 'set_priority':
       return `Set priority to ${valueLabel(field, c.priority, project)}`
-    case 'add_collaborator':
-      return `Add ${valueLabel(field, c.memberId, project)} as collaborator`
-    case 'add_comment': {
-      const text = String(c.text ?? '').trim()
-      return text.length > 40
-        ? `Comment “${text.slice(0, 40)}…”`
-        : `Comment “${text}”`
+    case 'add_collaborator': {
+      const who = valueLabel(def.fields[1], c.memberId, project)
+      return c.mode === 'remove'
+        ? `Remove ${who} as collaborator`
+        : `Add ${who} as collaborator`
     }
+    case 'add_comment':
+      return `Comment ${quote(c.text)}`
+    case 'add_to_project': {
+      const where = valueLabel(def.fields[1], c.projectId, project, projects)
+      return c.mode === 'move' ? `Move to ${where}` : `Add to ${where}`
+    }
+    case 'remove_from_project':
+      return 'Remove from this project'
+    case 'draft_ai_update':
+      return 'Draft an update with AI'
+    case 'mark_complete':
+      return c.status === 'incomplete'
+        ? 'Mark task incomplete'
+        : 'Mark task complete'
+    case 'set_task_name':
+      return `Rename to ${quote(c.text)}`
+    case 'set_task_description':
+      return 'Set the description'
+    case 'create_task':
+      return `Create task ${quote(c.name)}`
+    case 'create_subtasks': {
+      const n = String(c.names ?? '')
+        .split('\n')
+        .filter((line) => line.trim()).length
+      return n ? `Create ${plural(n, 'subtask')}` : 'Create subtasks'
+    }
+    case 'create_approval':
+      return `Ask ${valueLabel(def.fields[1], c.memberId, project)} to approve ${quote(c.name)}`
+    case 'set_task_type':
+      return `Set task type to ${valueLabel(field, c.taskType, project)}`
     default:
       return def.label
   }
@@ -380,6 +598,14 @@ function fieldError(field, value, project) {
   }
   if (field.kind === 'priority') {
     return PRIORITIES.some((p) => p.id === value) ? '' : 'Choose a priority.'
+  }
+  if (field.kind === 'choice') {
+    return field.options.some((o) => o.id === (value ?? field.default))
+      ? ''
+      : 'Choose an option.'
+  }
+  if (field.kind === 'project') {
+    return value && value !== project?.id ? '' : 'Choose another project.'
   }
   if (field.kind === 'number') {
     const n = Number(value)
@@ -445,10 +671,10 @@ export function validateRule(draft, project) {
 export const hasErrors = (errors) => Object.keys(errors).length > 0
 
 /** The saved name: what the user typed, or a summary of the rule. */
-export function ruleName(draft, project) {
+export function ruleName(draft, project, projects) {
   const name = draft.name.trim()
   if (name) return name
-  const first = describeAction(draft.actions[0], project)
+  const first = describeAction(draft.actions[0], project, projects)
   const more = draft.actions.length > 1 ? ` (+${draft.actions.length - 1})` : ''
   return `${describeTrigger(draft.trigger, project)} → ${first}${more}`
 }

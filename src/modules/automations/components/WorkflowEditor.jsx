@@ -9,6 +9,15 @@ import {
   CalendarX,
   ChevronLeft,
   CircleCheck,
+  Copy,
+  Ellipsis,
+  FolderInput,
+  FolderKanban,
+  FolderMinus,
+  ListPlus,
+  Shapes,
+  Sparkles,
+  SquarePlus,
   Flag,
   Hourglass,
   ListChecks,
@@ -82,13 +91,23 @@ const TRIGGER_ICONS = {
   collaborator_added: User,
 }
 const ACTION_ICONS = {
-  assign_task: UserPlus,
   move_to_section: ArrowRightLeft,
-  set_due_date: Calendar,
-  set_priority: Flag,
-  add_collaborator: Users,
-  add_comment: MessageSquare,
+  add_to_project: FolderInput,
+  remove_from_project: FolderMinus,
+  draft_ai_update: Sparkles,
   mark_complete: CircleCheck,
+  assign_task: UserPlus,
+  set_due_date: Calendar,
+  set_task_name: Type,
+  set_task_description: Type,
+  set_priority: Flag,
+  create_task: SquarePlus,
+  create_subtasks: ListPlus,
+  create_approval: Stamp,
+  convert_to_project: FolderKanban,
+  set_task_type: Shapes,
+  add_comment: MessageSquare,
+  add_collaborator: Users,
 }
 
 const ZOOM_FACTOR = 1.2
@@ -96,6 +115,7 @@ const ZOOM_FACTOR = 1.2
 const FOCUS =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus'
 const TOOL_BUTTON = `inline-flex size-8 items-center justify-center rounded-md text-fg-muted hover:bg-page hover:text-fg disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`
+const MENU_ITEM = `flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-page disabled:cursor-not-allowed disabled:text-fg-muted disabled:hover:bg-transparent focus-visible:bg-page focus-visible:outline-none`
 const NODE_TOOL = `inline-flex size-7 items-center justify-center rounded-md text-fg-muted hover:bg-page hover:text-fg disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`
 
 // The empty starting point of a new workflow: nothing chosen yet, like a blank
@@ -108,8 +128,19 @@ const emptyDraft = (projectId) => ({
   actions: [],
 })
 
+// An action step not chosen yet ("What happens next?").
+const emptyAction = () => ({ id: newId('act'), type: '', config: {} })
+
 // One setting of a trigger or action, rendered from its catalogue field.
-function ConfigField({ field, value, onChange, project, error, labelPrefix }) {
+function ConfigField({
+  field,
+  value,
+  onChange,
+  project,
+  projects,
+  error,
+  labelPrefix,
+}) {
   const common = {
     label: field.label,
     'aria-label': `${labelPrefix} ${field.label.toLowerCase()}`,
@@ -120,9 +151,9 @@ function ConfigField({ field, value, onChange, project, error, labelPrefix }) {
     return (
       <Textarea
         {...common}
-        rows={4}
+        rows={field.rows ?? 4}
         maxLength={field.maxLength}
-        placeholder="Write the comment to post"
+        placeholder={field.placeholder}
         onChange={(e) => onChange(e.target.value)}
       />
     )
@@ -140,15 +171,35 @@ function ConfigField({ field, value, onChange, project, error, labelPrefix }) {
       />
     )
   }
+  if (field.kind === 'choice') {
+    return (
+      <Select
+        {...common}
+        value={value ?? field.default}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {field.options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.name}
+          </option>
+        ))}
+      </Select>
+    )
+  }
   const options =
     field.kind === 'section'
       ? project?.sections
       : field.kind === 'member'
         ? project?.members
-        : PRIORITIES.map((p) => ({ id: p.id, name: p.label }))
+        : field.kind === 'project'
+          ? projects?.filter((p) => p.id !== project?.id)
+          : PRIORITIES.map((p) => ({ id: p.id, name: p.label }))
   return (
     <Select {...common} onChange={(e) => onChange(e.target.value)}>
-      {!options?.length && <option value="">Choose a project first</option>}
+      {field.kind === 'project' && <option value="">Choose a project</option>}
+      {!options?.length && field.kind !== 'project' && (
+        <option value="">Choose a project first</option>
+      )}
       {options?.map((o) => (
         <option key={o.id} value={o.id}>
           {o.name}
@@ -237,6 +288,7 @@ function StepPanel({
   options,
   icons,
   project,
+  projects,
   errors,
   labelPrefix,
   onType,
@@ -308,6 +360,7 @@ function StepPanel({
                 field={field}
                 value={step.config?.[field.key]}
                 project={project}
+                projects={projects}
                 error={errors?.[field.key]}
                 labelPrefix={labelPrefix}
                 onChange={(value) =>
@@ -358,6 +411,79 @@ function OverviewPanel({ draft, projects, onProject }) {
   )
 }
 
+// The "⋯" menu of a step. Kept inside the editor (not a portal): the editor is
+// a modal dialog, and anything outside it cannot be clicked.
+function StepMenu({ label, items }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+  useEffect(() => {
+    if (!open) return undefined
+    const away = (event) => {
+      if (!ref.current?.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [open])
+  return (
+    <div
+      ref={ref}
+      className="relative"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && open) {
+          // Close the menu, not the whole editor.
+          event.preventDefault()
+          event.stopPropagation()
+          setOpen(false)
+        }
+      }}
+    >
+      <button
+        type="button"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className={NODE_TOOL}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Ellipsis aria-hidden="true" className="size-4" />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          aria-label={label}
+          className="absolute top-full right-0 z-20 mt-1 w-44 cursor-default rounded-lg border border-border bg-surface py-1 shadow-lg"
+        >
+          {items.map(
+            ({ label: text, icon: Icon, onSelect, disabled, danger }) => (
+              <button
+                key={text}
+                type="button"
+                role="menuitem"
+                disabled={disabled}
+                onClick={() => {
+                  setOpen(false)
+                  onSelect()
+                }}
+                className={`${MENU_ITEM} ${danger ? 'text-danger hover:bg-danger-subtle' : 'text-fg'}`}
+              >
+                <Icon aria-hidden="true" className="size-4 shrink-0" />
+                {text}
+              </button>
+            ),
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const TriggerBadge = () => (
+  <span className="mb-0.5 inline-flex items-center gap-1 rounded bg-success-subtle px-1.5 py-0.5 text-xs font-medium text-success">
+    <Zap aria-hidden="true" className="size-3" />
+    Trigger
+  </span>
+)
+
 function FlowNode({
   label,
   text,
@@ -384,11 +510,7 @@ function FlowNode({
           <Icon aria-hidden="true" className="size-4" />
         </span>
         <span className="min-w-0 flex-1">
-          {label && (
-            <span className="block text-xs font-medium text-fg-muted">
-              {label}
-            </span>
-          )}
+          {label && <span className="block">{label}</span>}
           <span
             className={`block truncate text-sm ${placeholder ? 'text-fg-secondary' : 'font-medium text-fg'}`}
           >
@@ -402,11 +524,7 @@ function FlowNode({
           />
         )}
       </button>
-      {tools && (
-        <div className="flex shrink-0 items-center pr-2 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
-          {tools}
-        </div>
-      )}
+      {tools && <div className="flex shrink-0 items-center pr-2">{tools}</div>}
     </div>
   )
 }
@@ -503,10 +621,30 @@ function WorkflowEditor({
     if (selected?.kind === 'action' && selected.id === id) setSelected(null)
   }
   const addAction = () => {
-    const action = { id: newId('act'), type: '', config: {} }
+    const action = emptyAction()
     update({ ...draft, actions: [...draft.actions, action] })
     setSelected({ kind: 'action', id: action.id })
     setPanelOpen(true)
+  }
+  const duplicateAction = (index) => {
+    const copy = { ...draft.actions[index], id: newId('act') }
+    const actions = [...draft.actions]
+    actions.splice(index + 1, 0, copy)
+    update({ ...draft, actions })
+    setSelected({ kind: 'action', id: copy.id })
+  }
+  // Choosing the trigger, like in Asana, puts an empty "What happens next?"
+  // step under it. It is selected right away unless the trigger has settings
+  // to fill in first.
+  const chooseTrigger = (type) => {
+    const next = { ...draft, trigger: newTrigger(type, project) }
+    if (!next.actions.length) {
+      const action = emptyAction()
+      next.actions = [action]
+      if (!triggerDef(type)?.fields.length)
+        setSelected({ kind: 'action', id: action.id })
+    }
+    update(next)
   }
   const select = (next) => {
     setSelected(next)
@@ -529,7 +667,7 @@ function WorkflowEditor({
     try {
       await onSubmit({
         ...(rule ? { id: rule.id } : {}),
-        name: ruleName(draft, project),
+        name: ruleName(draft, project, projects),
         projectId: draft.projectId,
         enabled: draft.enabled,
         trigger: draft.trigger,
@@ -553,7 +691,7 @@ function WorkflowEditor({
       : -1
   const selectedAction = draft.actions[selectedIndex]
   const triggerText = draft.trigger.type
-    ? describeTrigger(draft.trigger, project)
+    ? `1. ${describeTrigger(draft.trigger, project)}`
     : 'What starts this workflow?'
   const problem =
     errors.form ||
@@ -573,9 +711,7 @@ function WorkflowEditor({
           project={project}
           errors={errors.trigger}
           labelPrefix="Trigger"
-          onType={(type) =>
-            update({ ...draft, trigger: newTrigger(type, project) })
-          }
+          onType={chooseTrigger}
           onConfig={(config) =>
             update({ ...draft, trigger: { ...draft.trigger, config } })
           }
@@ -588,12 +724,13 @@ function WorkflowEditor({
         <StepPanel
           key={selectedAction.id}
           kind="action"
-          title={`Action ${n}`}
+          title={`Step ${n + 1}`}
           step={selectedAction}
           def={actionDef(selectedAction.type)}
           options={ACTIONS}
           icons={ACTION_ICONS}
           project={project}
+          projects={projects}
           errors={errors.actions?.[selectedAction.id]}
           labelPrefix={`Action ${n}`}
           onType={(type) =>
@@ -772,7 +909,7 @@ function WorkflowEditor({
                 </span>
               </div>
               <FlowNode
-                label={draft.trigger.type ? 'When' : null}
+                label={draft.trigger.type ? <TriggerBadge /> : null}
                 text={triggerText}
                 icon={TRIGGER_ICONS[draft.trigger.type] ?? Zap}
                 placeholder={!draft.trigger.type}
@@ -785,53 +922,68 @@ function WorkflowEditor({
             {draft.actions.map((action, index) => {
               const n = index + 1
               return (
-                <div key={action.id} className="flex flex-col">
+                <div
+                  key={action.id}
+                  className="relative flex flex-col focus-within:z-30"
+                >
                   <Connector />
-                  <FlowNode
-                    label={`${n === 1 ? 'Then' : 'And then'}`}
-                    text={
-                      action.type
-                        ? describeAction(action, project)
-                        : 'Choose an action'
-                    }
-                    icon={ACTION_ICONS[action.type] ?? Zap}
-                    placeholder={!action.type}
-                    selected={
-                      selected?.kind === 'action' && selected.id === action.id
-                    }
-                    invalid={Boolean(errors.actions?.[action.id])}
-                    onSelect={() => select({ kind: 'action', id: action.id })}
-                    tools={
-                      <>
-                        <button
-                          type="button"
-                          className={NODE_TOOL}
-                          aria-label={`Move action ${n} up`}
-                          disabled={index === 0}
-                          onClick={() => moveAction(index, -1)}
-                        >
-                          <ArrowUp aria-hidden="true" className="size-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          className={NODE_TOOL}
-                          aria-label={`Move action ${n} down`}
-                          disabled={index === draft.actions.length - 1}
-                          onClick={() => moveAction(index, 1)}
-                        >
-                          <ArrowDown aria-hidden="true" className="size-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          className={`${NODE_TOOL} hover:bg-danger-subtle hover:text-danger`}
-                          aria-label={`Delete action ${n}`}
-                          onClick={() => removeAction(action.id)}
-                        >
-                          <Trash2 aria-hidden="true" className="size-3.5" />
-                        </button>
-                      </>
-                    }
-                  />
+                  {/* Asana-style step card: what it acts on, then the step. */}
+                  <div className="rounded-2xl border border-border bg-surface/80 p-1.5 shadow-sm">
+                    <div className="flex items-center px-2.5 pt-1 pb-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-md bg-page px-2 py-0.5 text-xs font-medium text-fg">
+                        <CircleCheck
+                          aria-hidden="true"
+                          className="size-3.5 text-fg-muted"
+                        />
+                        1. Task
+                      </span>
+                    </div>
+                    <FlowNode
+                      text={
+                        action.type
+                          ? `${n + 1}. ${describeAction(action, project, projects)}`
+                          : 'What happens next?'
+                      }
+                      icon={ACTION_ICONS[action.type] ?? Zap}
+                      placeholder={!action.type}
+                      selected={
+                        selected?.kind === 'action' && selected.id === action.id
+                      }
+                      invalid={Boolean(errors.actions?.[action.id])}
+                      onSelect={() => select({ kind: 'action', id: action.id })}
+                      tools={
+                        <StepMenu
+                          label={`Action ${n} options`}
+                          items={[
+                            {
+                              label: 'Move up',
+                              icon: ArrowUp,
+                              disabled: index === 0,
+                              onSelect: () => moveAction(index, -1),
+                            },
+                            {
+                              label: 'Move down',
+                              icon: ArrowDown,
+                              disabled: index === draft.actions.length - 1,
+                              onSelect: () => moveAction(index, 1),
+                            },
+                            {
+                              label: 'Duplicate',
+                              icon: Copy,
+                              disabled: draft.actions.length >= MAX_ACTIONS,
+                              onSelect: () => duplicateAction(index),
+                            },
+                            {
+                              label: 'Delete',
+                              icon: Trash2,
+                              danger: true,
+                              onSelect: () => removeAction(action.id),
+                            },
+                          ]}
+                        />
+                      }
+                    />
+                  </div>
                 </div>
               )
             })}

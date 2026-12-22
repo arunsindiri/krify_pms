@@ -124,9 +124,12 @@ describe('AutomationsPage', () => {
       within(editor).getByRole('combobox', { name: 'Trigger section' }),
       'sec-qa',
     )
-    await user.click(within(editor).getByRole('button', { name: 'Add action' }))
+    // Choosing the trigger put an empty step under it, as in Asana.
     await user.click(
-      within(editor).getByRole('button', { name: 'Set priority' }),
+      within(editor).getByRole('button', { name: 'What happens next?' }),
+    )
+    await user.click(
+      within(editor).getByRole('button', { name: 'Change priority to…' }),
     )
     await user.click(within(editor).getByRole('button', { name: 'Add action' }))
     await user.type(
@@ -134,7 +137,7 @@ describe('AutomationsPage', () => {
       'comment',
     )
     await user.click(
-      within(editor).getByRole('button', { name: 'Add a comment' }),
+      within(editor).getByRole('button', { name: 'Add comment' }),
     )
     await user.type(
       within(editor).getByRole('textbox', { name: 'Action 2 comment' }),
@@ -174,9 +177,9 @@ describe('AutomationsPage', () => {
         name: 'Task is added to this project',
       }),
     )
-    await user.click(within(editor).getByRole('button', { name: 'Add action' }))
+    // No trigger settings, so the new empty step is selected right away.
     await user.click(
-      within(editor).getByRole('button', { name: 'Add a comment' }),
+      within(editor).getByRole('button', { name: 'Add comment' }),
     )
     await user.click(within(editor).getByRole('button', { name: 'Publish' }))
     expect(within(editor).getByText('Enter the comment.')).toBeInTheDocument()
@@ -247,6 +250,45 @@ describe('AutomationsPage', () => {
     expect(flow.style.transform).not.toBe(before)
     await user.click(within(canvas).getByRole('button', { name: 'Reset view' }))
     expect(within(canvas).getByText('100%')).toBeInTheDocument()
+  })
+
+  it('reorders, duplicates and deletes steps from their ⋯ menu', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(
+      await screen.findByRole('button', { name: 'Edit Deadline reminder' }),
+    )
+    const editor = screen.getByRole('dialog', { name: 'Edit automation' })
+    const steps = () =>
+      within(editor)
+        .getAllByRole('button', { pressed: false })
+        .map((b) => b.textContent.replace(/^Trigger/, ''))
+        .filter((t) => /^\d\. /.test(t))
+    expect(steps()).toEqual([
+      '1. Due date is 2 days away',
+      expect.stringMatching(/^2\. Comment “Reminder/),
+      '3. Set priority to High',
+    ])
+
+    await user.click(
+      within(editor).getByRole('button', { name: 'Action 2 options' }),
+    )
+    await user.click(within(editor).getByRole('menuitem', { name: 'Move up' }))
+    expect(steps()[1]).toBe('2. Set priority to High')
+
+    await user.click(
+      within(editor).getByRole('button', { name: 'Action 1 options' }),
+    )
+    await user.click(
+      within(editor).getByRole('menuitem', { name: 'Duplicate' }),
+    )
+    expect(within(editor).getByText('3 of 5 actions')).toBeInTheDocument()
+
+    await user.click(
+      within(editor).getByRole('button', { name: 'Action 3 options' }),
+    )
+    await user.click(within(editor).getByRole('menuitem', { name: 'Delete' }))
+    expect(within(editor).getByText('2 of 5 actions')).toBeInTheDocument()
   })
 
   it('pauses, edits and deletes a rule', async () => {

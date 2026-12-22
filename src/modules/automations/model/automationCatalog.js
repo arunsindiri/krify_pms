@@ -682,7 +682,9 @@ export function ruleName(draft, project, projects) {
 /**
  * Filters and sorts rules for the list.
  * @param {object[]} rules
- * @param {{ projectId?: string, status?: 'all'|'enabled'|'paused', search?: string, sort?: 'modified'|'newest'|'name'|'runs' }} options
+ * Each sort has a natural order (newest first for dates, A–Z for names, most
+ * runs first); `reverse` flips it, as a second click on a column header does.
+ * @param {{ projectId?: string, status?: 'all'|'enabled'|'paused', search?: string, sort?: 'modified'|'newest'|'activity'|'name'|'runs', reverse?: boolean }} options
  * @param {(projectId: string) => object | undefined} projectOf
  */
 export function filterRules(rules, options, projectOf) {
@@ -691,6 +693,7 @@ export function filterRules(rules, options, projectOf) {
     status = 'all',
     search = '',
     sort = 'newest',
+    reverse = false,
   } = options
   const needle = search.trim().toLowerCase()
   const matches = rules.filter((rule) => {
@@ -718,10 +721,15 @@ export function filterRules(rules, options, projectOf) {
         String(b.updatedAt ?? b.createdAt).localeCompare(
           String(a.updatedAt ?? a.createdAt),
         ) || byName(a, b),
+      // Most recent run first; rules that never ran come last.
+      activity: (a, b) =>
+        String(b.lastRunAt ?? '').localeCompare(String(a.lastRunAt ?? '')) ||
+        byName(a, b),
       name: byName,
       runs: (a, b) => (b.runCount ?? 0) - (a.runCount ?? 0) || byName(a, b),
     }[sort] ?? byName
-  return [...matches].sort(compare)
+  const sorted = [...matches].sort(compare)
+  return reverse ? sorted.reverse() : sorted
 }
 
 /** Totals for the summary cards. */

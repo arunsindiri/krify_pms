@@ -130,6 +130,46 @@ describe('AutomationsPage', () => {
     expect(names()).toEqual(['Deadline reminder'])
   })
 
+  it('sorts by clicking the Name, Last activity, Last modified and Created headers', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole('button', { name: 'Triage new tasks' })
+    const header = (name) => screen.getByRole('columnheader', { name })
+    const az = (list) => [...list].sort((x, y) => x.localeCompare(y))
+
+    expect(header('Last modified')).toHaveAttribute('aria-sort', 'descending')
+
+    await user.click(within(header('Name')).getByRole('button'))
+    expect(header('Name')).toHaveAttribute('aria-sort', 'ascending')
+    expect(header('Last modified')).toHaveAttribute('aria-sort', 'none')
+    expect(names()).toEqual(az(names()))
+    expect(
+      screen.getByRole('button', { name: 'Sort: Name (A–Z)' }),
+    ).toBeInTheDocument()
+
+    await user.click(within(header('Name')).getByRole('button'))
+    expect(header('Name')).toHaveAttribute('aria-sort', 'descending')
+    expect(names()).toEqual(az(names()).reverse())
+    expect(
+      screen.getByRole('button', { name: 'Sort: Name (Z–A)' }),
+    ).toBeInTheDocument()
+
+    // Last activity: most recent run first, never-run rules last.
+    await user.click(within(header('Last activity')).getByRole('button'))
+    expect(names()[0]).toBe('Triage new tasks')
+    expect(names().at(-1)).toBe('Hand QA tasks to the tester')
+
+    await user.click(within(header('Created')).getByRole('button'))
+    expect(
+      screen.getByRole('button', { name: 'Sort: Creation time (Newest)' }),
+    ).toBeInTheDocument()
+    await user.click(within(header('Created')).getByRole('button'))
+    expect(
+      screen.getByRole('button', { name: 'Sort: Creation time (Oldest)' }),
+    ).toBeInTheDocument()
+    expect(names()[0]).toBe('Send finished work to review')
+  })
+
   it('creates a rule on the workflow canvas', async () => {
     const user = userEvent.setup()
     renderPage()

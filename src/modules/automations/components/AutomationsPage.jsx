@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  ArrowDown,
+  ArrowUp,
   ArrowUpDown,
   Copy,
   Database,
@@ -53,12 +55,69 @@ const FOCUS =
 const TOOLBAR_BUTTON = `inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-fg-secondary hover:bg-surface hover:text-fg ${FOCUS}`
 const ICON_BUTTON = `inline-flex size-8 items-center justify-center rounded-md text-fg-muted hover:bg-surface hover:text-fg ${FOCUS}`
 
+// Sorts with their natural order (first click) and the label for each
+// direction; clicking the same column header again reverses it, as in Asana.
 const SORTS = [
-  { id: 'modified', label: 'Last modified (Newest)' },
-  { id: 'newest', label: 'Creation time (Newest)' },
-  { id: 'name', label: 'Name (A–Z)' },
-  { id: 'runs', label: 'Most runs' },
+  {
+    id: 'modified',
+    name: 'Last modified',
+    natural: 'descending',
+    labels: ['Newest', 'Oldest'],
+  },
+  {
+    id: 'newest',
+    name: 'Creation time',
+    natural: 'descending',
+    labels: ['Newest', 'Oldest'],
+  },
+  {
+    id: 'activity',
+    name: 'Last activity',
+    natural: 'descending',
+    labels: ['Newest', 'Oldest'],
+  },
+  { id: 'name', name: 'Name', natural: 'ascending', labels: ['A–Z', 'Z–A'] },
+  {
+    id: 'runs',
+    name: 'Runs',
+    natural: 'descending',
+    labels: ['Most', 'Fewest'],
+  },
 ]
+const sortDef = (id) => SORTS.find((s) => s.id === id) ?? SORTS[0]
+const sortLabel = (id, reverse) => {
+  const def = sortDef(id)
+  return `${def.name} (${def.labels[reverse ? 1 : 0]})`
+}
+const sortDirection = (id, reverse) => {
+  const natural = sortDef(id).natural
+  if (!reverse) return natural
+  return natural === 'ascending' ? 'descending' : 'ascending'
+}
+
+// A column header that sorts the table: first click sorts it, the next one
+// reverses it.
+function SortHeader({ label, by, sort, reverse, onSort, className = '' }) {
+  const active = sort === by
+  const direction = active ? sortDirection(by, reverse) : null
+  const Icon = direction === 'ascending' ? ArrowUp : ArrowDown
+  return (
+    <th scope="col" aria-sort={direction ?? 'none'} className={className}>
+      <button
+        type="button"
+        onClick={() => onSort(by)}
+        title={`Sort by ${label.toLowerCase()}`}
+        className={`group/sort inline-flex items-center gap-1 rounded font-medium hover:text-fg ${active ? 'text-fg' : ''} ${FOCUS}`}
+      >
+        {label}
+        <Icon
+          aria-hidden="true"
+          className={`size-3.5 ${active ? '' : 'opacity-0 group-hover/sort:opacity-60'}`}
+        />
+      </button>
+    </th>
+  )
+}
 const STATUSES = [
   { id: 'all', label: 'Any status' },
   { id: 'enabled', label: 'Active' },
@@ -278,6 +337,11 @@ function AutomationsPage() {
   const [search, setSearch] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [sort, setSort] = useState('modified')
+  const [reverse, setReverse] = useState(false)
+  const sortBy = (id) => {
+    setReverse(id === sort ? !reverse : false)
+    setSort(id)
+  }
   const [notice, setNotice] = useState('')
   // While the editor is open: { projectId } to create, { rule } to edit,
   // { copyOf } to duplicate.
@@ -299,8 +363,22 @@ function AutomationsPage() {
   const visible = useMemo(() => {
     const mine =
       owner === 'me' ? rules.filter((r) => r.createdBy === author) : rules
-    return filterRules(mine, { projectId, status, search, sort }, projectOf)
-  }, [rules, owner, author, projectId, status, search, sort, projectOf])
+    return filterRules(
+      mine,
+      { projectId, status, search, sort, reverse },
+      projectOf,
+    )
+  }, [
+    rules,
+    owner,
+    author,
+    projectId,
+    status,
+    search,
+    sort,
+    reverse,
+    projectOf,
+  ])
   const totals = summarize(rules)
   const firstCreated = rules
     .map((r) => String(r.createdAt ?? ''))
@@ -472,14 +550,18 @@ function AutomationsPage() {
       />
     )
   } else {
+    const sortProps = { sort, reverse, onSort: sortBy }
     body = (
       <div className="overflow-x-auto">
         <table className="w-full min-w-[46rem] table-fixed text-left">
           <thead>
             <tr className="border-b border-border text-xs font-medium text-fg-muted">
-              <th scope="col" className="py-2.5 pr-4 pl-4 font-medium">
-                Name
-              </th>
+              <SortHeader
+                label="Name"
+                by="name"
+                {...sortProps}
+                className="py-2.5 pr-4 pl-4"
+              />
               <th scope="col" className="w-40 py-2.5 pr-4 font-medium">
                 Owner
               </th>
@@ -489,21 +571,24 @@ function AutomationsPage() {
               <th scope="col" className="w-40 py-2.5 pr-4 font-medium">
                 Used by
               </th>
-              <th scope="col" className="w-44 py-2.5 pr-4 font-medium">
-                Last activity
-              </th>
-              <th
-                scope="col"
-                className="hidden w-28 py-2.5 pr-4 font-medium 2xl:table-cell"
-              >
-                Last modified
-              </th>
-              <th
-                scope="col"
-                className="hidden w-28 py-2.5 pr-4 font-medium 2xl:table-cell"
-              >
-                Created
-              </th>
+              <SortHeader
+                label="Last activity"
+                by="activity"
+                {...sortProps}
+                className="w-44 py-2.5 pr-4"
+              />
+              <SortHeader
+                label="Last modified"
+                by="modified"
+                {...sortProps}
+                className="hidden w-28 py-2.5 pr-4 2xl:table-cell"
+              />
+              <SortHeader
+                label="Created"
+                by="newest"
+                {...sortProps}
+                className="hidden w-28 py-2.5 pr-4 2xl:table-cell"
+              />
               <th scope="col" className="w-12 py-2.5 pr-2">
                 <span className="sr-only">Actions</span>
               </th>
@@ -570,14 +655,17 @@ function AutomationsPage() {
             label="Sort automations"
             items={SORTS.map((s) => ({
               id: s.id,
-              label: s.label,
-              checked: sort === s.id,
-              onSelect: () => setSort(s.id),
+              label: sortLabel(s.id, false),
+              checked: sort === s.id && !reverse,
+              onSelect: () => {
+                setSort(s.id)
+                setReverse(false)
+              },
             }))}
             renderTrigger={(props) => (
               <button type="button" className={TOOLBAR_BUTTON} {...props}>
                 <ArrowUpDown aria-hidden="true" className="size-4" />
-                Sort: {SORTS.find((s) => s.id === sort)?.label}
+                Sort: {sortLabel(sort, reverse)}
               </button>
             )}
           />

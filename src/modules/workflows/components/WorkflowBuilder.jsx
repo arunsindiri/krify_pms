@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
+  CircleCheck,
   Copy,
   Maximize2,
   Minus,
@@ -55,7 +56,7 @@ const DRAG_THRESHOLD = 4
 const snap = (v) => Math.round(v / GRID) * GRID
 // straight start of a connection from a labelled output, room for its label
 const labelLead = (label) =>
-  label ? Math.min(84, Math.max(36, label.length * 6.5 + 12)) : 0
+  label ? Math.min(96, Math.max(44, label.length * 7 + 22)) : 0
 
 const snapshot = (wf) =>
   JSON.stringify({
@@ -259,7 +260,7 @@ function CanvasNode({
             {output.label && (
               <span
                 className="pointer-events-none absolute left-3 -translate-y-3.5 truncate rounded bg-page px-1 text-[11px] leading-4 whitespace-nowrap text-fg-secondary"
-                style={{ maxWidth: labelLead(output.label) - 10 }}
+                style={{ maxWidth: labelLead(output.label) - 6 }}
               >
                 {output.label}
               </span>
@@ -372,7 +373,7 @@ function WorkflowBuilder({
   }, [])
   useEffect(() => {
     if (message?.tone !== 'ok') return undefined
-    const timer = setTimeout(() => setMessage(null), 2500)
+    const timer = setTimeout(() => setMessage(null), 5000)
     return () => clearTimeout(timer)
   }, [message])
 
@@ -912,10 +913,12 @@ function WorkflowBuilder({
           {message && (
             <p
               role={message.tone === 'error' ? 'alert' : 'status'}
-              className={`absolute bottom-16 left-1/2 flex w-fit max-w-[calc(100%-2rem)] -translate-x-1/2 cursor-default items-center gap-2 rounded-lg border bg-surface px-3 py-2 text-sm shadow-md ${message.tone === 'error' ? 'border-danger text-danger' : 'border-success text-success'}`}
+              className={`absolute top-4 left-1/2 z-20 flex w-fit max-w-[calc(100%-2rem)] -translate-x-1/2 cursor-default items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold shadow-lg ${message.tone === 'error' ? 'border-danger bg-danger-subtle text-danger' : 'border-success bg-success-subtle text-success'}`}
             >
-              {message.tone === 'error' && (
-                <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
+              {message.tone === 'error' ? (
+                <TriangleAlert aria-hidden="true" className="size-5 shrink-0" />
+              ) : (
+                <CircleCheck aria-hidden="true" className="size-5 shrink-0" />
               )}
               {message.text}
             </p>

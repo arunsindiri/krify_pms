@@ -49,16 +49,19 @@ describe('WorkflowsPage', () => {
     ).toBeInTheDocument()
     expect(rows()).toHaveLength(4)
     expect(screen.getByText('Task overdue · Roadscope')).toBeInTheDocument()
-    expect(
-      screen.getByRole('switch', { name: 'Active: Daily due-today digest' }),
-    ).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getByText('4 workflows · 2 active')).toBeInTheDocument()
+    const digest = screen
+      .getByRole('button', { name: 'Daily due-today digest' })
+      .closest('tr')
+    expect(within(digest).getByText('Active')).toBeInTheDocument()
+    expect(screen.getByText('2 active · 2 inactive')).toBeInTheDocument()
   })
 
   it('searches and filters by status', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByRole('button', { name: 'Overdue high-priority alert' })
+    // search opens from the icon button beside Sort, as in Asana
+    await user.click(screen.getByRole('button', { name: 'Search workflows' }))
     await user.type(
       screen.getByRole('searchbox', { name: 'Search workflows' }),
       'on-call',
@@ -67,11 +70,14 @@ describe('WorkflowsPage', () => {
     await user.clear(
       screen.getByRole('searchbox', { name: 'Search workflows' }),
     )
-    await user.selectOptions(
-      screen.getByRole('combobox', { name: 'Status' }),
-      'inactive',
-    )
+    await user.click(screen.getByRole('button', { name: 'Filter' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Status' }))
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Inactive' }))
     expect(rows()).toHaveLength(2)
+    await user.click(
+      screen.getByRole('button', { name: 'Clear Status: Inactive' }),
+    )
+    expect(rows()).toHaveLength(4)
   })
 
   it('builds a workflow on the canvas: trigger, IF, email with data, then saves it', async () => {
@@ -183,8 +189,10 @@ describe('WorkflowsPage', () => {
       await screen.findByRole('button', { name: 'Escalate overdue' }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('switch', { name: 'Active: Escalate overdue' }),
-    ).toHaveAttribute('aria-checked', 'true')
+      within(
+        screen.getByRole('button', { name: 'Escalate overdue' }).closest('tr'),
+      ).getByText('Active'),
+    ).toBeInTheDocument()
     // many steps: allow for a busy machine running the whole suite
   }, 30000)
 
@@ -290,10 +298,11 @@ describe('WorkflowsPage', () => {
     })
     renderPage()
     await user.click(
-      await screen.findByRole('switch', {
-        name: 'Active: Bug report from support form',
+      await screen.findByRole('button', {
+        name: 'Bug report from support form actions',
       }),
     )
+    await user.click(screen.getByRole('menuitem', { name: 'Activate' }))
     expect(screen.getByRole('status')).toHaveTextContent(
       '“Bug report from support form” has 1 issue. Open it and fix them before activating.',
     )

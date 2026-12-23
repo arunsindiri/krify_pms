@@ -193,7 +193,7 @@ describe('AppRoutes', () => {
         within(primary)
           .getAllByRole('link')
           .map((l) => l.getAttribute('aria-label')),
-      ).toEqual(['Home', 'Automations', 'Workflows'])
+      ).toEqual(['Home', 'Workflow'])
       const secondary = screen.getByRole('navigation', { name: 'Secondary' })
       expect(labels(secondary)).toEqual([
         'Home',
@@ -209,6 +209,23 @@ describe('AppRoutes', () => {
       expect(
         screen.queryByRole('link', { name: 'Administration' }),
       ).not.toBeInTheDocument()
+    })
+
+    it('shows the Workflow area with its two pages in the sidebar', async () => {
+      renderAs('/workflows', memberMe)
+      const primary = screen.getByRole('navigation', { name: 'Primary' })
+      expect(
+        within(primary).getByRole('link', { name: 'Workflow' }),
+      ).toHaveAttribute('aria-current', 'page')
+      const secondary = screen.getByRole('navigation', { name: 'Secondary' })
+      expect(
+        within(secondary)
+          .getAllByRole('link')
+          .map((l) => l.textContent.trim()),
+      ).toEqual(['Automations', 'Workflows'])
+      expect(
+        within(secondary).getByRole('link', { name: 'Workflows' }),
+      ).toHaveAttribute('aria-current', 'page')
     })
 
     it(

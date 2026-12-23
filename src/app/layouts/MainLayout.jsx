@@ -79,10 +79,11 @@ function MainLayout({
   const mainRef = useRef(null)
   const { pathname } = useLocation()
   const currentId = (items) =>
-    items.find(
-      (item) =>
-        item.to !== undefined &&
-        matchPath({ path: item.to, end: item.end ?? true }, pathname),
+    items.find((item) =>
+      // `paths`: an area current on several pages (the Workflow area)
+      (item.paths ?? (item.to !== undefined ? [item.to] : [])).some((path) =>
+        matchPath({ path, end: item.end ?? true }, pathname),
+      ),
     )?.id
   const activeId = currentId(navItems)
   const primaryActiveId = currentId(primaryItems)

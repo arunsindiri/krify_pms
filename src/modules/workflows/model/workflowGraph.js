@@ -567,29 +567,64 @@ export function validateWorkflow(workflow, projects = []) {
 /** The trigger nodes of a workflow. */
 export const triggersOf = (workflow) => workflow.nodes.filter(isTrigger)
 
+/** The projects a workflow works in: those its nodes are set to. */
+export function projectsOfWorkflow(workflow) {
+  const ids = new Set()
+  for (const node of workflow.nodes) {
+    const id = node.config?.projectId
+    if (id) ids.add(id)
+  }
+  return [...ids]
+}
+
+// Each sort's natural order; `reverse` flips it (a second click on a column).
+const SORTERS = {
+  modified: (a, b) =>
+    String(b.updatedAt ?? b.createdAt).localeCompare(
+      String(a.updatedAt ?? a.createdAt),
+    ),
+  newest: (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)),
+  // most recent run first; workflows that never ran go last
+  activity: (a, b) => {
+    if (!a.lastRunAt && !b.lastRunAt) return 0
+    if (!a.lastRunAt) return 1
+    if (!b.lastRunAt) return -1
+    return String(b.lastRunAt).localeCompare(String(a.lastRunAt))
+  },
+  name: (a, b) => a.name.localeCompare(b.name),
+}
+
 /**
  * Filters and sorts the list page.
  * @param {object[]} workflows
- * @param {{ search?: string, status?: 'all'|'active'|'inactive', sort?: 'updated'|'name'|'created' }} options
+ * @param {{ search?: string, status?: 'all'|'active'|'inactive', owner?: string, projectId?: string, sort?: 'modified'|'newest'|'activity'|'name', reverse?: boolean }} options
+ *   `owner` keeps the workflows created by that name; `projectId` those that
+ *   work in that project.
  */
 export function filterWorkflows(
   workflows,
-  { search = '', status = 'all', sort = 'updated' } = {},
+  {
+    search = '',
+    status = 'all',
+    owner = '',
+    projectId = '',
+    sort = 'modified',
+    reverse = false,
+  } = {},
 ) {
   const q = search.trim().toLowerCase()
   const list = workflows.filter((w) => {
     if (status === 'active' && !w.active) return false
     if (status === 'inactive' && w.active) return false
+    if (owner && w.createdBy !== owner) return false
+    if (projectId && !projectsOfWorkflow(w).includes(projectId)) return false
     if (!q) return true
     return (
       w.name.toLowerCase().includes(q) ||
       w.nodes.some((n) => n.name.toLowerCase().includes(q))
     )
   })
-  const by = {
-    updated: (a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)),
-    created: (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)),
-    name: (a, b) => a.name.localeCompare(b.name),
-  }
-  return list.sort(by[sort] ?? by.updated)
+  const by = SORTERS[sort] ?? SORTERS.modified
+  list.sort((a, b) => by(a, b) || a.name.localeCompare(b.name))
+  return reverse ? list.reverse() : list
 }

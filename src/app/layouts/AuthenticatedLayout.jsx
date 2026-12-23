@@ -23,6 +23,10 @@ function Shell() {
   const { me } = useCurrentUser()
   // a non-admin on an /admin URL sees the regular shell while the route guard redirects
   const inAdmin = Boolean(useMatch(`${ROUTE_PATHS.ADMIN}/*`)) && isAdmin(me)
+  // the Workflow area lists its own pages in the sidebar, not the workspace tree
+  const onAutomations = useMatch(ROUTE_PATHS.AUTOMATIONS)
+  const onWorkflows = useMatch(ROUTE_PATHS.WORKFLOWS)
+  const inWorkflow = Boolean(onAutomations || onWorkflows)
   const { signOut, isSigningOut, errorMessage, clearError } = useSignOut()
   const [isOpen, setIsOpen] = useState(false)
 
@@ -38,8 +42,10 @@ function Shell() {
   return (
     <>
       <MainLayout
-        {...buildAppNavigation({ isAdmin: isAdmin(me), inAdmin })}
-        secondaryNav={<WorkspaceNav inAdmin={inAdmin} />}
+        {...buildAppNavigation({ isAdmin: isAdmin(me), inAdmin, inWorkflow })}
+        secondaryNav={
+          inWorkflow ? undefined : <WorkspaceNav inAdmin={inAdmin} />
+        }
         user={{
           name: me.user.displayName || me.user.email,
           role: getRoleLabel(me) ?? undefined,

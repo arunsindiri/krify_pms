@@ -19,28 +19,22 @@ describe('buildAppNavigation', () => {
       'Administration',
       'Workflow',
     ])
-    expect(outside.primaryItems.at(-1).to).toBe('/automations')
+    expect(outside.primaryItems.at(-1).to).toBe('/workflows')
     const inside = buildAppNavigation({ isAdmin: true, inAdmin: true })
     expect(inside.sidebarHeading).toBe('Administration')
   })
 
-  it('lists Automations and Workflows in the sidebar of the Workflow area', () => {
+  it('lists Workflows in the sidebar of the Workflow area', () => {
     const nav = buildAppNavigation({
       isAdmin: false,
       inAdmin: false,
       inWorkflow: true,
     })
     expect(nav.sidebarHeading).toBe('Workflow')
-    expect(labels(nav.navItems)).toEqual(['Automations', 'Workflows'])
-    expect(nav.navItems.map((i) => i.to)).toEqual([
-      '/automations',
-      '/workflows',
-    ])
+    expect(labels(nav.navItems)).toEqual(['Workflows'])
+    expect(nav.navItems.map((i) => i.to)).toEqual(['/workflows'])
     // the rail item stays current on both pages
-    expect(nav.primaryItems.at(-1).paths).toEqual([
-      '/automations',
-      '/workflows',
-    ])
+    expect(nav.primaryItems.at(-1).paths).toEqual(['/workflows'])
   })
 
   it('marks Home as a deliberate visit so an Admin is not sent back, and honours another mount path', () => {

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { SAMPLE_PROJECTS } from '@/dev/automations/sampleAutomations'
+import { SAMPLE_PROJECTS } from '@/dev/workflows/sampleProjects'
 import { buildSampleWorkflows } from '@/dev/workflows/sampleWorkflows'
 import {
   GROUPS,

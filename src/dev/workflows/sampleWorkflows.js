@@ -2,7 +2,7 @@
 // backend for workflows yet; registerSampleWorkflows.js hands these to the
 // module's local store under `vite`, so the editor can be shown and tested.
 // A production build contains none of it. Every person, project and message
-// here is invented; the projects are the automations sample projects.
+// here is invented; the projects come from sampleProjects.js.
 
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR

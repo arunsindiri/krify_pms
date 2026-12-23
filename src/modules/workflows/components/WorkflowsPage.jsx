@@ -116,7 +116,7 @@ function SortHeader({ label, by, sort, reverse, onSort, className = '' }) {
   )
 }
 
-// Summary card, like Asana's "Automation runs" cards.
+// Summary card, like the run cards on Asana's automations page.
 function Metric({ label, value, detail }) {
   return (
     <div className="flex min-h-32 flex-col rounded-xl border border-border bg-surface p-4">

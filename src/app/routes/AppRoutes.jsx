@@ -6,7 +6,6 @@ import MainLayout from '@/app/layouts/MainLayout'
 import HomePage from '@/app/pages/HomePage'
 import NotFoundPage from '@/app/pages/NotFoundPage'
 import { AdminPages, TeamDetailsPage, TeamsPage } from '@/modules/admin'
-import { AutomationsPage } from '@/modules/automations'
 import { WorkflowsPage } from '@/modules/workflows'
 import { RequireAdmin, RoleHome, SignInPage } from '@/modules/auth'
 import BrandLoader from '@/shared/ui/BrandLoader'
@@ -87,14 +86,6 @@ function AppRoutes() {
           }
         />
         <Route path={ROUTE_PATHS.SPACE} element={<HomePage />} />
-        <Route
-          path={ROUTE_PATHS.AUTOMATIONS}
-          element={
-            <Suspense fallback={ROUTE_FALLBACK}>
-              <AutomationsPage />
-            </Suspense>
-          }
-        />
         <Route
           path={ROUTE_PATHS.WORKFLOWS}
           element={
@@ -208,25 +199,6 @@ function AppRoutes() {
             element={
               <Suspense fallback={ROUTE_FALLBACK}>
                 <ProjectListPreviewPage />
-              </Suspense>
-            }
-          />
-        </Route>
-      )}
-      {import.meta.env.DEV && (
-        <Route
-          path="/__preview/automations"
-          element={
-            <Suspense fallback={ROUTE_FALLBACK}>
-              <WorkspacePreviewShell />
-            </Suspense>
-          }
-        >
-          <Route
-            index
-            element={
-              <Suspense fallback={ROUTE_FALLBACK}>
-                <AutomationsPage />
               </Suspense>
             }
           />

@@ -13,8 +13,7 @@ import {
   spaceById,
 } from '@/dev/workspace/mockWorkspace'
 import useMockProject from '@/dev/workspace/useMockProject'
-// the Automations screen uses its own sample projects and rules
-import '@/dev/automations/registerSampleAutomations'
+// the Workflows screen uses its own sample projects and workflows
 import '@/dev/workflows/registerSampleWorkflows'
 
 const NOT_CREATED =

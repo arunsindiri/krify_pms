@@ -3,7 +3,7 @@
 // sources (dev/workspace/MockWorkspaceSource and the workspace preview shell),
 // which a production build never loads.
 import { setWorkflowSampleData } from '@/modules/workflows'
-import { SAMPLE_PROJECTS } from '@/dev/automations/sampleAutomations'
+import { SAMPLE_PROJECTS } from '@/dev/workflows/sampleProjects'
 import { buildSampleWorkflows } from '@/dev/workflows/sampleWorkflows'
 
 setWorkflowSampleData({

@@ -4,7 +4,6 @@ export const ROUTE_PATHS = {
   PROJECT: '/projects/:projectId/:view?',
   LOGIN: '/login',
   TEAMS: '/teams',
-  AUTOMATIONS: '/automations',
   WORKFLOWS: '/workflows',
   ADMIN: '/admin',
   ADMIN_MEMBERS: '/admin/members',

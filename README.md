@@ -8,11 +8,47 @@ Frontend for **Krify PMS**, a Project Management System.
 - **Admin area** (`/admin`, Org Admin only): Dashboard, Members, Member details, Spaces and Space details (with members) on real endpoints; Projects states the missing backend API ([docs/admin-screens.md](docs/admin-screens.md)).
 - **Project List** (Figma node 139:48) exists only as a development preview with fixture data, because the backend has no project or task API ([docs/work-items.md](docs/work-items.md)).
 - **Development previews** (`/__preview/*`, absent from production builds) run the real screens on contract-based fixtures while no backend is reachable.
+- **Automations** (`/automations`, Asana-style rules) and **Workflows** (`/workflows`, an n8n-style canvas of connected nodes) are frontend only: they are stored in the browser and do not run until a backend exists.
 - **Not done yet:** live validation against the deployed backend (no domain yet), business screens beyond the above, the administrator-contact link of the login page, and the APIs listed as pending in the docs. The foundation is not claimed to be production-ready.
 
 ## Tech stack
 
-React · JavaScript (JSX) · Vite · Tailwind CSS v4 · React Router · Redux Toolkit · React Redux · Axios · TanStack Query (+ Devtools) · Lucide React · Inter (self-hosted; applied in the application shell and the Login page) · @dnd-kit and TanStack Virtual (DataGrid) · Vitest, React Testing Library and Playwright · ESLint · Prettier · Vitest · React Testing Library
+Sign-in and the Admin area are built on the backend's API. Screens whose API does not exist yet (projects, automations, workflows) run on development sample data, kept in the browser (`localStorage`) where they can be edited.
+
+**Application**
+
+| Area                 | Technology                                       | Used for                                                                             |
+| -------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| Language             | JavaScript (JSX)                                 | All source code (no TypeScript)                                                      |
+| UI                   | React 19                                         | Components and screens                                                               |
+| Build and dev server | Vite 8                                           | Development server and production builds                                             |
+| Styling              | Tailwind CSS v4                                  | Styling through Krify's design tokens (`src/shared/styles/theme.css`)                |
+| Icons and font       | Lucide React, Inter (self-hosted)                | Icons; the application font                                                          |
+| Routing              | React Router 8                                   | Pages and route-level lazy loading                                                   |
+| Server data          | TanStack Query (+ Devtools)                      | Loading, caching and saving data                                                     |
+| App state            | Redux Toolkit, React Redux                       | Shared application state                                                             |
+| HTTP                 | Axios                                            | Central API client for the backend                                                   |
+| Large lists          | TanStack Virtual                                 | Virtualized rows in the DataGrid                                                     |
+| Drag and drop        | @dnd-kit                                         | Reordering in the project screens                                                    |
+| Workflow canvas      | Own code (`src/shared/ui/useCanvasView.js`), SVG | Pan, pinch and zoom, node dragging and connection lines in Automations and Workflows |
+| Dialogs              | Native `<dialog>` element                        | Modal dialogs and the full-screen editors                                            |
+
+**Quality**
+
+| Tool                                                        | Used for                 |
+| ----------------------------------------------------------- | ------------------------ |
+| Vitest, React Testing Library, jsdom                        | Unit and component tests |
+| Playwright (Chrome)                                         | Checks in a real browser |
+| ESLint (with React Hooks rules and architecture boundaries) | Linting                  |
+| Prettier                                                    | Formatting               |
+
+**Hosting and deployment**
+
+| Tool                                                  | Used for                                                                                                             |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Git and GitHub                                        | Source code; `main` is live, `dev` is the work branch                                                                |
+| GitHub Actions (`.github/workflows/deploy-pages.yml`) | Builds and deploys on every push                                                                                     |
+| GitHub Pages, custom domain                           | Demo build (`npm run build:demo`): `main` at https://pms.6281401.xyz/, `dev` at https://pms.6281401.xyz/preview/dev/ |
 
 ## Requirements
 
@@ -60,14 +96,14 @@ The source is physically organized into `src/app/` (composition: entry point, pr
 
 ## Testing
 
-435 tests in 29 files pass with Vitest and React Testing Library; the coverage baseline over `src/` is measured but no threshold is enforced. Tests run in jsdom, so real-browser layout and styling are verified manually. Details and limits are in the [Testing guide](docs/testing-guide.md).
+About 1,200 tests in 115 files run with Vitest and React Testing Library; the coverage baseline over `src/` is measured but no threshold is enforced. Tests run in jsdom, so real-browser layout and styling are verified manually. Details and limits are in the [Testing guide](docs/testing-guide.md).
 
 ## Known limitations
 
 - **Authentication is pending.** The Login page is UI only and the Google SDK integration is not enabled. Still needed: a Google Cloud OAuth client (client ID and authorized origins), the backend authentication contract and API function, the credential handler that submits the ID token, the post-login redirect, session handling, route guards, and a verified administrator-contact destination (until then "Contact your administrator" is plain text, not a link).
 - No business features or backend integration.
 - Login fidelity: it matches the Figma frame closely at 1920 by 1200 (measured), but text widths differ by up to about 2 percent because the page uses the centralized `Inter Variable` build rather than Figma's Inter; the tablet and mobile layouts are provisional (Figma has no variants). Details: [Design system, section 20](docs/design-system.md#20-implemented-in-phase-11-login-page-modulesauth).
-- No end-to-end tests, CI/CD, deployment configuration, or monitoring.
+- No end-to-end test suite or monitoring. The only deployment is the GitHub Pages demo (see Tech stack).
 - Production hosting must serve `index.html` for unknown paths (SPA fallback); see [Routing](docs/frontend-foundation.md#production-hosting-spa-fallback-required).
 - Open decisions (final architecture, API contracts, auth, design system, repository and CI/CD strategy) are listed in the [Frontend foundation](docs/frontend-foundation.md#team-lead-review-summary).
 

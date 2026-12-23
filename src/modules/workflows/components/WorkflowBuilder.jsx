@@ -272,6 +272,9 @@ function CanvasNode({
                 />
                 <span
                   aria-hidden="true"
+                  // keep the press from starting a canvas pan, which
+                  // captures the pointer and swallows the click
+                  onPointerDown={(e) => e.stopPropagation()}
                   onClick={() => onAddAfter(node.id, output.id)}
                   className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md border border-border-control bg-surface text-fg-muted hover:border-brand hover:text-brand"
                 >

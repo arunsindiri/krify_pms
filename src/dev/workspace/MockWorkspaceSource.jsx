@@ -15,6 +15,7 @@ import {
 import useMockProject from '@/dev/workspace/useMockProject'
 // the Automations screen uses its own sample projects and rules
 import '@/dev/automations/registerSampleAutomations'
+import '@/dev/workflows/registerSampleWorkflows'
 
 const NOT_CREATED =
   'The backend has no project API yet, so nothing was created (sample data).'

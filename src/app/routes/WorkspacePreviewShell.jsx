@@ -4,6 +4,7 @@ import { buildAppNavigation } from '@/app/layouts/appNavigation'
 import AdminPreviewRuntime from '@/dev/admin/AdminPreviewRuntime'
 import { projectsOf } from '@/dev/admin/previewScenario'
 import '@/dev/automations/registerSampleAutomations'
+import '@/dev/workflows/registerSampleWorkflows'
 
 // Development only (lazy and DEV-gated in AppRoutes, so it never ships): the
 // real MainLayout and workspace navigation tree on the fixture Spaces API, so

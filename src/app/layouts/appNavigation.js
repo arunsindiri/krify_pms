@@ -4,6 +4,7 @@ import {
   House,
   LayoutGrid,
   Layers,
+  Waypoints,
   Workflow,
   ShieldCheck,
   Sparkles,
@@ -12,7 +13,7 @@ import { ROUTE_PATHS } from '@/app/routes/routePaths'
 import { WORKSPACE_VISIT_STATE } from '@/modules/auth'
 
 // The navigation of the one application shell, for every role. The primary rail
-// lists the areas: Home, Administration for an Admin, then Automations. The secondary sidebar
+// lists the areas: Home, Administration for an Admin, then Automations and Workflows. The secondary sidebar
 // names the current area (its links are the NavTree in WorkspaceNav). Pure.
 //
 // This is user experience only: hiding Administration is not security, the
@@ -63,6 +64,14 @@ const AUTOMATIONS = {
   to: ROUTE_PATHS.AUTOMATIONS,
   end: true,
 }
+// n8n-style workflows (a canvas of connected nodes), below Automations.
+const WORKFLOWS = {
+  id: 'workflows',
+  label: 'Workflows',
+  icon: Waypoints,
+  to: ROUTE_PATHS.WORKFLOWS,
+  end: true,
+}
 const ADMINISTRATION = {
   id: 'administration',
   label: 'Administration',
@@ -89,6 +98,7 @@ export function buildAppNavigation({
       ...(SHOW_PLACEHOLDERS ? PLACEHOLDERS : []),
       ...(isAdmin ? [{ ...ADMINISTRATION, to: adminPath }] : []),
       AUTOMATIONS,
+      WORKFLOWS,
     ],
     footerItems: [MORE],
     sidebarHeading: inAdmin ? 'Administration' : 'Krify PMS',

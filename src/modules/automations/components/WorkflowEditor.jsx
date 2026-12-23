@@ -62,11 +62,7 @@ import Button from '@/shared/ui/Button'
 import Input from '@/shared/ui/Input'
 import Select from '@/shared/ui/Select'
 import Textarea from '@/shared/ui/Textarea'
-import {
-  ZOOM_MAX,
-  ZOOM_MIN,
-  useCanvasView,
-} from '@/modules/automations/components/useCanvasView'
+import { ZOOM_MAX, ZOOM_MIN, useCanvasView } from '@/shared/ui/useCanvasView'
 
 const TRIGGER_ICONS = {
   task_moved: ArrowRight,

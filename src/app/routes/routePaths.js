@@ -5,6 +5,7 @@ export const ROUTE_PATHS = {
   LOGIN: '/login',
   TEAMS: '/teams',
   AUTOMATIONS: '/automations',
+  WORKFLOWS: '/workflows',
   ADMIN: '/admin',
   ADMIN_MEMBERS: '/admin/members',
   ADMIN_TEAMS: '/admin/teams',

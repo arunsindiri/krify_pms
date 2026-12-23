@@ -7,7 +7,11 @@ const labels = (items) => items.map((i) => i.label)
 describe('buildAppNavigation', () => {
   it('offers a Member Home and Automations (the unfinished areas are hidden), without Administration', () => {
     const nav = buildAppNavigation({ isAdmin: false, inAdmin: false })
-    expect(labels(nav.primaryItems)).toEqual(['Home', 'Automations'])
+    expect(labels(nav.primaryItems)).toEqual([
+      'Home',
+      'Automations',
+      'Workflows',
+    ])
     expect(labels(nav.footerItems)).toEqual(['More (coming soon)'])
     expect(nav.sidebarHeading).toBe('Krify PMS')
   })
@@ -18,8 +22,10 @@ describe('buildAppNavigation', () => {
       'Home',
       'Administration',
       'Automations',
+      'Workflows',
     ])
-    expect(outside.primaryItems.at(-1).to).toBe('/automations')
+    expect(outside.primaryItems.at(-2).to).toBe('/automations')
+    expect(outside.primaryItems.at(-1).to).toBe('/workflows')
     const inside = buildAppNavigation({ isAdmin: true, inAdmin: true })
     expect(inside.sidebarHeading).toBe('Administration')
   })

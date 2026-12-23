@@ -10,6 +10,7 @@ export const ZOOM_MIN = 0.25
 export const ZOOM_MAX = 2
 const TOP = 56 // space above the flow when centred
 const DRAG_THRESHOLD = 4 // px a press must move before it counts as a drag
+const FIT_PADDING = 72 // px kept free around the content when fitting it
 
 // Presses on these start their own action (select a step, type), not a pan.
 const INTERACTIVE = 'button, input, textarea, select, a, [contenteditable]'
@@ -26,8 +27,11 @@ const clamp = (z) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z))
  * - touch screen: drag with one finger, pinch with two
  *
  * @param {{ current: HTMLElement | null }} contentRef The element that moves.
+ * @param {{ getBounds?: () => ({ x: number, y: number, width: number, height: number } | null) }} [options]
+ *   With `getBounds`, starting and resetting fit that box (in content
+ *   coordinates) into the viewport instead of centring the content's width.
  */
-export function useCanvasView(contentRef) {
+export function useCanvasView(contentRef, options = {}) {
   const viewportRef = useRef(null)
   const [view, setView] = useState({ x: 0, y: TOP, z: 1 })
   const [panning, setPanning] = useState(false)
@@ -48,8 +52,36 @@ export function useCanvasView(contentRef) {
     })
   }, [])
 
+  const getBoundsRef = useRef(options.getBounds)
+  useLayoutEffect(() => {
+    getBoundsRef.current = options.getBounds
+  })
+
   const center = useCallback(() => {
     const viewport = viewportRef.current
+    if (getBoundsRef.current) {
+      const vw = viewport?.clientWidth ?? 0
+      const vh = viewport?.clientHeight ?? 0
+      const box = getBoundsRef.current()
+      if (!box) {
+        setView({ x: vw / 2, y: vh / 2, z: 1 })
+        return
+      }
+      const pad = FIT_PADDING
+      const z = clamp(
+        Math.min(
+          1,
+          (vw - 2 * pad) / Math.max(1, box.width),
+          (vh - 2 * pad) / Math.max(1, box.height),
+        ),
+      )
+      setView({
+        x: (vw - box.width * z) / 2 - box.x * z,
+        y: (vh - box.height * z) / 2 - box.y * z,
+        z,
+      })
+      return
+    }
     const width = contentRef.current?.offsetWidth ?? 0
     setView({
       x: Math.max(16, ((viewport?.clientWidth ?? 0) - width) / 2),
@@ -208,6 +240,38 @@ export function useCanvasView(contentRef) {
     panning,
     zoomBy,
     reset: center,
+    /**
+     * Moves the view the least needed to show `box` (content coordinates),
+     * keeping `margin` px around it.
+     */
+    reveal: (box, margin = 48) => {
+      const el = viewportRef.current
+      if (!el?.clientWidth) return
+      setView((v) => {
+        const left = box.x * v.z + v.x
+        const top = box.y * v.z + v.y
+        const right = left + box.width * v.z
+        const bottom = top + box.height * v.z
+        let dx = 0
+        let dy = 0
+        if (right > el.clientWidth - margin)
+          dx = el.clientWidth - margin - right
+        if (left + dx < margin) dx = margin - left
+        if (bottom > el.clientHeight - margin)
+          dy = el.clientHeight - margin - bottom
+        if (top + dy < margin) dy = margin - top
+        return dx || dy ? { ...v, x: v.x + dx, y: v.y + dy } : v
+      })
+    },
+    /** A point of the screen (clientX, clientY) in content coordinates. */
+    toContent: (clientX, clientY) => {
+      const r = viewportRef.current?.getBoundingClientRect()
+      const v = viewRef.current
+      return {
+        x: (clientX - (r?.left ?? 0) - v.x) / v.z,
+        y: (clientY - (r?.top ?? 0) - v.y) / v.z,
+      }
+    },
     /** True once after a drag, so the click that ends it does not deselect. */
     consumeDrag: () => {
       const was = dragged.current

@@ -193,7 +193,7 @@ describe('AppRoutes', () => {
         within(primary)
           .getAllByRole('link')
           .map((l) => l.getAttribute('aria-label')),
-      ).toEqual(['Home', 'Automations'])
+      ).toEqual(['Home', 'Automations', 'Workflows'])
       const secondary = screen.getByRole('navigation', { name: 'Secondary' })
       expect(labels(secondary)).toEqual([
         'Home',

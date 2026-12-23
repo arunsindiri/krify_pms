@@ -7,6 +7,7 @@ import HomePage from '@/app/pages/HomePage'
 import NotFoundPage from '@/app/pages/NotFoundPage'
 import { AdminPages, TeamDetailsPage, TeamsPage } from '@/modules/admin'
 import { AutomationsPage } from '@/modules/automations'
+import { WorkflowsPage } from '@/modules/workflows'
 import { RequireAdmin, RoleHome, SignInPage } from '@/modules/auth'
 import BrandLoader from '@/shared/ui/BrandLoader'
 
@@ -91,6 +92,14 @@ function AppRoutes() {
           element={
             <Suspense fallback={ROUTE_FALLBACK}>
               <AutomationsPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path={ROUTE_PATHS.WORKFLOWS}
+          element={
+            <Suspense fallback={ROUTE_FALLBACK}>
+              <WorkflowsPage />
             </Suspense>
           }
         />
@@ -218,6 +227,25 @@ function AppRoutes() {
             element={
               <Suspense fallback={ROUTE_FALLBACK}>
                 <AutomationsPage />
+              </Suspense>
+            }
+          />
+        </Route>
+      )}
+      {import.meta.env.DEV && (
+        <Route
+          path="/__preview/workflows"
+          element={
+            <Suspense fallback={ROUTE_FALLBACK}>
+              <WorkspacePreviewShell />
+            </Suspense>
+          }
+        >
+          <Route
+            index
+            element={
+              <Suspense fallback={ROUTE_FALLBACK}>
+                <WorkflowsPage />
               </Suspense>
             }
           />

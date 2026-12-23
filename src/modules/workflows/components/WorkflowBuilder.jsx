@@ -57,6 +57,9 @@ const snap = (v) => Math.round(v / GRID) * GRID
 // straight start of a connection from a labelled output, room for its label
 const labelLead = (label) =>
   label ? Math.min(96, Math.max(44, label.length * 7 + 22)) : 0
+// one length for every output of a node, so their + buttons line up
+const outputsLead = (outputs) =>
+  Math.max(0, ...outputs.map((o) => labelLead(o.label)))
 
 const snapshot = (wf) =>
   JSON.stringify({
@@ -109,6 +112,7 @@ function CanvasNode({
   const trigger = isTrigger(node)
   const outputs = outputsOf(node)
   const height = nodeHeight(node)
+  const lead = outputsLead(outputs)
   const drag = useRef(null)
   const suppressClick = useRef(false)
 
@@ -260,7 +264,7 @@ function CanvasNode({
             {output.label && (
               <span
                 className="pointer-events-none absolute left-3 -translate-y-3.5 truncate rounded bg-page px-1 text-[11px] leading-4 whitespace-nowrap text-fg-secondary"
-                style={{ maxWidth: labelLead(output.label) - 6 }}
+                style={{ maxWidth: lead - 6 }}
               >
                 {output.label}
               </span>
@@ -269,7 +273,11 @@ function CanvasNode({
               <>
                 <span
                   aria-hidden="true"
-                  className={`h-px bg-border-control ${output.label ? 'ml-0 w-12' : 'ml-0.5 w-8'}`}
+                  className="ml-0.5 h-px bg-border-control"
+                  // a labelled output's + sits after its label
+                  style={{
+                    width: lead ? lead + 8 : 32,
+                  }}
                 />
                 <span
                   aria-hidden="true"
@@ -607,7 +615,7 @@ function WorkflowBuilder({
         ...edgeCurve(
           handlePoint(a, 'output', index),
           handlePoint(b, 'input'),
-          labelLead(outputs[index].label),
+          outputsLead(outputs),
         ),
       }
     })

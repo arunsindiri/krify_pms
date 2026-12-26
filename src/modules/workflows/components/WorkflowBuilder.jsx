@@ -2,6 +2,11 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   CircleCheck,
+  CircleX,
+  Clock,
+  History,
+  LoaderCircle,
+  Play,
   Copy,
   Maximize2,
   Minus,
@@ -41,6 +46,13 @@ import {
 import NodePicker from '@/modules/workflows/components/NodePicker'
 import NodeSettings from '@/modules/workflows/components/NodeSettings'
 import NodeIcon from '@/modules/workflows/components/NodeIcon'
+import RunPanel from '@/modules/workflows/components/RunPanel'
+import { stepStatusByNode } from '@/modules/workflows/model/runSteps'
+import {
+  describeWorkflowError,
+  useStartRun,
+  useWorkflowRun,
+} from '@/modules/workflows/data/workflowQueries'
 import { toneOf } from '@/modules/workflows/components/nodeIcons'
 import Button from '@/shared/ui/Button'
 import ConfirmDialog from '@/shared/ui/ConfirmDialog'
@@ -107,6 +119,7 @@ function CanvasNode({
   onDuplicate,
   onAddAfter,
   onStartConnect,
+  runStatus,
 }) {
   const def = nodeType(node.type)
   const trigger = isTrigger(node)
@@ -236,6 +249,7 @@ function CanvasNode({
       {issues.length > 0 && (
         <span className="sr-only">{`${issues.length} issue${issues.length === 1 ? '' : 's'}`}</span>
       )}
+      {runStatus && <RunBadge status={runStatus} />}
 
       {outputs.map((output, i) => {
         const y = (height * (i + 1)) / (outputs.length + 1)
@@ -298,6 +312,32 @@ function CanvasNode({
   )
 }
 
+// How a node did in the run shown in Executions.
+const RUN_BADGES = {
+  succeeded: { Icon: CircleCheck, tone: 'text-success', label: 'Ran' },
+  failed: { Icon: CircleX, tone: 'text-danger', label: 'Failed' },
+  waiting: { Icon: Clock, tone: 'text-warning', label: 'Waiting' },
+  running: { Icon: LoaderCircle, tone: 'text-info', label: 'Running' },
+  skipped: { Icon: CircleX, tone: 'text-fg-muted', label: 'Skipped' },
+}
+function RunBadge({ status }) {
+  const badge = RUN_BADGES[status]
+  if (!badge) return null
+  const { Icon, tone, label } = badge
+  return (
+    <span
+      title={`${label} in this run`}
+      className={`pointer-events-none absolute -top-2 -right-2 inline-flex size-5 items-center justify-center rounded-full bg-surface shadow-sm ring-1 ring-border ${tone}`}
+    >
+      <Icon
+        aria-hidden="true"
+        className={`size-4 ${status === 'running' ? 'animate-spin' : ''}`}
+      />
+      <span className="sr-only">{`${label} in this run`}</span>
+    </span>
+  )
+}
+
 /**
  * The n8n-style workflow editor: a full-screen canvas of nodes and
  * connections, with the node list and node settings in a side panel.
@@ -308,6 +348,7 @@ function CanvasNode({
  * @param {(input: object) => Promise<object>} props.onSave Resolves to the saved workflow.
  * @param {() => void} props.onClose
  * @param {(error: unknown) => string} [props.describeError]
+ * @param {boolean} [props.canRun] Saved workflows can be run (automation backend)
  */
 function WorkflowBuilder({
   workflow,
@@ -315,6 +356,7 @@ function WorkflowBuilder({
   onSave,
   onClose,
   describeError,
+  canRun = false,
 }) {
   const dialogRef = useRef(null)
   const titleId = useId()
@@ -329,6 +371,17 @@ function WorkflowBuilder({
       : emptyWorkflow(),
   )
   const [savedId, setSavedId] = useState(workflow?.id ?? null)
+  // the version the backend has; sent with each save (sample store: none)
+  const [version, setVersion] = useState(workflow?.version)
+  // Executions panel: open or not, and the run it shows
+  const [runsOpen, setRunsOpen] = useState(false)
+  const [selectedRunId, setSelectedRunId] = useState(null)
+  const startRun = useStartRun()
+  const shownRun = useWorkflowRun(
+    canRun && runsOpen ? savedId : null,
+    selectedRunId,
+  ).data
+  const runStatuses = useMemo(() => stepStatusByNode(shownRun), [shownRun])
   const [baseline, setBaseline] = useState(() => snapshot(draft))
   const [selectedId, setSelectedId] = useState(null)
   // { mode, from?, output?, edgeId?, position?, subtitle? } while adding a node
@@ -360,6 +413,22 @@ function WorkflowBuilder({
   } = useCanvasView(contentRef, {
     getBounds: () => bounds(draftRef.current.nodes),
   })
+
+  // Opening or closing Executions changes the canvas height: fit the nodes
+  // into the new size.
+  const fitViewRef = useRef(fitView)
+  useEffect(() => {
+    fitViewRef.current = fitView
+  })
+  const firstLayout = useRef(true)
+  useEffect(() => {
+    if (firstLayout.current) {
+      firstLayout.current = false
+      return undefined
+    }
+    const frame = requestAnimationFrame(() => fitViewRef.current())
+    return () => cancelAnimationFrame(frame)
+  }, [runsOpen])
 
   const ctx = useMemo(() => ({ projects }), [projects])
   const issues = useMemo(
@@ -572,20 +641,48 @@ function WorkflowBuilder({
     setSaving(true)
     try {
       const saved = await onSave({
-        ...(savedId ? { id: savedId } : {}),
+        ...(savedId ? { id: savedId, version } : {}),
         ...next,
       })
       setSavedId(saved?.id ?? savedId)
+      setVersion(saved?.version)
       setDraft(next)
       setBaseline(snapshot(next))
       setMessage({ tone: 'ok', text: 'Workflow saved' })
+      return saved
     } catch (err) {
       setMessage({
         tone: 'error',
         text: describeError?.(err) ?? 'The workflow could not be saved.',
       })
+      return null
     } finally {
       setSaving(false)
+    }
+  }
+
+  // Runs the workflow once with sample data (saving it first), and shows
+  // the run in Executions.
+  async function run() {
+    if (saving || startRun.isPending) return
+    if (issues.count) {
+      showIssues(
+        `Fix ${issues.count} issue${issues.count === 1 ? '' : 's'} before running this workflow.`,
+      )
+      return
+    }
+    let id = savedId
+    if (dirty || !id) {
+      const saved = await save()
+      if (!saved) return
+      id = saved.id
+    }
+    try {
+      const started = await startRun.mutateAsync({ workflowId: id })
+      setSelectedRunId(started.id)
+      setRunsOpen(true)
+    } catch (err) {
+      setMessage({ tone: 'error', text: describeWorkflowError(err) })
     }
   }
 
@@ -701,6 +798,27 @@ function WorkflowBuilder({
               />
             </button>
           </label>
+          {canRun && savedId && (
+            <button
+              type="button"
+              aria-pressed={runsOpen}
+              onClick={() => setRunsOpen(!runsOpen)}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-sm text-fg-secondary hover:bg-page hover:text-fg ${runsOpen ? 'bg-page text-fg' : ''} ${FOCUS}`}
+            >
+              <History aria-hidden="true" className="size-4" />
+              Executions
+            </button>
+          )}
+          {canRun && (
+            <Button
+              variant="secondary"
+              onClick={run}
+              disabled={saving || startRun.isPending}
+            >
+              <Play aria-hidden="true" className="mr-1.5 size-4" />
+              {startRun.isPending ? 'Starting…' : 'Run'}
+            </Button>
+          )}
           <Button
             onClick={save}
             disabled={saving || (!dirty && Boolean(savedId))}
@@ -711,225 +829,243 @@ function WorkflowBuilder({
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <div
-          ref={viewportRef}
-          role="region"
-          aria-label="Workflow canvas"
-          className={`relative min-w-0 flex-1 touch-none overflow-hidden bg-page select-none ${panning ? 'cursor-grabbing' : 'cursor-grab'}`}
-          style={{
-            backgroundImage:
-              'radial-gradient(var(--color-border) 1.2px, transparent 1.2px)',
-            backgroundSize: `${GRID * view.z}px ${GRID * view.z}px`,
-            backgroundPosition: `${view.x}px ${view.y}px`,
-          }}
-          {...canvasHandlers}
-          onScroll={(e) => {
-            e.currentTarget.scrollLeft = 0
-            e.currentTarget.scrollTop = 0
-          }}
-          onClick={(e) => {
-            if (consumeDrag()) return
-            if (e.target.closest('button, input, textarea, select, a')) return
-            if (e.target.closest('[data-node-id]')) return
-            setSelectedId(null)
-          }}
-        >
+        <div className="flex min-w-0 flex-1 flex-col">
           <div
-            ref={contentRef}
-            className="absolute top-0 left-0 size-px will-change-transform"
+            ref={viewportRef}
+            role="region"
+            aria-label="Workflow canvas"
+            className={`relative min-h-0 min-w-0 flex-1 touch-none overflow-hidden bg-page select-none ${panning ? 'cursor-grabbing' : 'cursor-grab'}`}
             style={{
-              transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`,
-              transformOrigin: '0 0',
+              backgroundImage:
+                'radial-gradient(var(--color-border) 1.2px, transparent 1.2px)',
+              backgroundSize: `${GRID * view.z}px ${GRID * view.z}px`,
+              backgroundPosition: `${view.x}px ${view.y}px`,
+            }}
+            {...canvasHandlers}
+            onScroll={(e) => {
+              e.currentTarget.scrollLeft = 0
+              e.currentTarget.scrollTop = 0
+            }}
+            onClick={(e) => {
+              if (consumeDrag()) return
+              if (e.target.closest('button, input, textarea, select, a')) return
+              if (e.target.closest('[data-node-id]')) return
+              setSelectedId(null)
             }}
           >
-            <svg
-              aria-hidden="true"
-              className="pointer-events-none absolute top-0 left-0 overflow-visible"
-              width="1"
-              height="1"
-            >
-              {edges.map((edge) => (
-                <g key={edge.id}>
-                  <path
-                    d={edge.d}
-                    fill="none"
-                    strokeWidth="2"
-                    className={
-                      hoverEdge === edge.id ? 'stroke-brand' : 'stroke-fg-muted'
-                    }
-                  />
-                  <path
-                    d={edge.d}
-                    fill="none"
-                    stroke="transparent"
-                    strokeWidth="18"
-                    style={{ pointerEvents: 'stroke' }}
-                    onPointerEnter={() => showEdge(edge.id)}
-                    onPointerLeave={hideEdge}
-                  />
-                </g>
-              ))}
-              {connecting && (
-                <path
-                  d={edgeCurve(connecting.start, connecting.end).d}
-                  fill="none"
-                  strokeWidth="2"
-                  strokeDasharray="6 4"
-                  className="stroke-brand"
-                />
-              )}
-            </svg>
-
-            {/* Add a node in the middle of a connection, or delete it */}
-            {edges.map((edge) => (
-              <div
-                key={edge.id}
-                className={`absolute flex -translate-x-1/2 -translate-y-1/2 gap-1 focus-within:opacity-100 ${hoverEdge === edge.id ? 'opacity-100' : 'opacity-0'}`}
-                style={{ left: edge.mid.x, top: edge.mid.y }}
-                onPointerEnter={() => showEdge(edge.id)}
-                onPointerLeave={hideEdge}
-              >
-                <button
-                  type="button"
-                  aria-label={`Add a node between ${edge.a.name} and ${edge.b.name}`}
-                  title="Add a node here"
-                  className={NODE_TOOL}
-                  onClick={() => addBetween(edge)}
-                >
-                  <Plus aria-hidden="true" className="size-3.5" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Delete connection from ${edge.a.name} to ${edge.b.name}`}
-                  title="Delete connection"
-                  className={NODE_TOOL}
-                  onClick={() => update(removeConnection(draft, edge.id))}
-                >
-                  <Trash2 aria-hidden="true" className="size-3.5" />
-                </button>
-              </div>
-            ))}
-
-            {draft.nodes.map((node) => (
-              <CanvasNode
-                key={node.id}
-                node={node}
-                ctx={ctx}
-                zoom={view.z}
-                selected={node.id === selectedId}
-                issues={issues.nodes[node.id] ?? []}
-                connectedOutputs={connectedOutputs.get(node.id) ?? NONE}
-                dropTarget={Boolean(
-                  connecting &&
-                  canConnect(
-                    draft,
-                    connecting.from,
-                    connecting.output,
-                    node.id,
-                  ),
-                )}
-                onSelect={select}
-                onMove={(id, position) => update(moveNode(draft, id, position))}
-                onDelete={deleteNode}
-                onDuplicate={duplicate}
-                onAddAfter={addAfter}
-                onStartConnect={startConnect}
-              />
-            ))}
-
-            {!draft.nodes.length && (
-              <button
-                type="button"
-                onClick={() => openPicker({ mode: 'trigger' })}
-                className={`absolute flex w-60 -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-border-control bg-surface/70 px-6 py-8 text-center hover:border-brand hover:text-brand ${FOCUS}`}
-                style={{ left: 0, top: 0 }}
-              >
-                <Plus aria-hidden="true" className="size-8" />
-                <span className="text-sm font-semibold">Add first step</span>
-                <span className="text-xs text-fg-muted">
-                  Choose the trigger that starts this workflow
-                </span>
-              </button>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={addFloating}
-            className={`absolute top-4 right-4 z-10 inline-flex items-center gap-1.5 rounded-lg border border-border-control bg-surface px-3 py-1.5 text-sm font-semibold text-fg-secondary shadow-xs hover:border-brand hover:text-brand ${FOCUS}`}
-          >
-            <Plus aria-hidden="true" className="size-4" />
-            Add node
-          </button>
-
-          <div className="absolute bottom-4 left-4 z-10 flex cursor-default items-center gap-1 rounded-lg border border-border bg-surface p-1 shadow-xs">
-            <button
-              type="button"
-              className={TOOL_BUTTON}
-              aria-label="Fit to view"
-              title="Fit to view"
-              onClick={fitView}
-            >
-              <Maximize2 aria-hidden="true" className="size-4" />
-            </button>
-            <button
-              type="button"
-              className={TOOL_BUTTON}
-              aria-label="Zoom in"
-              disabled={view.z >= ZOOM_MAX}
-              onClick={() => zoomBy(ZOOM_FACTOR)}
-            >
-              <Plus aria-hidden="true" className="size-4" />
-            </button>
-            <button
-              type="button"
-              className={TOOL_BUTTON}
-              aria-label="Zoom out"
-              disabled={view.z <= ZOOM_MIN}
-              onClick={() => zoomBy(1 / ZOOM_FACTOR)}
-            >
-              <Minus aria-hidden="true" className="size-4" />
-            </button>
-            <span
-              aria-live="polite"
-              className="w-10 text-center text-[11px] text-fg-muted tabular-nums"
-            >
-              {Math.round(view.z * 100)}%
-            </span>
-            <button
-              type="button"
-              className={TOOL_BUTTON}
-              aria-label="Tidy up"
-              title="Tidy up: line the nodes up"
-              disabled={draft.nodes.length < 2}
-              onClick={() => {
-                const next = tidyUp(draft)
-                draftRef.current = next
-                update(next)
-                requestAnimationFrame(fitView)
+            <div
+              ref={contentRef}
+              className="absolute top-0 left-0 size-px will-change-transform"
+              style={{
+                transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`,
+                transformOrigin: '0 0',
               }}
             >
-              <Network aria-hidden="true" className="size-4 -rotate-90" />
-            </button>
-          </div>
+              <svg
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 left-0 overflow-visible"
+                width="1"
+                height="1"
+              >
+                {edges.map((edge) => (
+                  <g key={edge.id}>
+                    <path
+                      d={edge.d}
+                      fill="none"
+                      strokeWidth="2"
+                      className={
+                        hoverEdge === edge.id
+                          ? 'stroke-brand'
+                          : 'stroke-fg-muted'
+                      }
+                    />
+                    <path
+                      d={edge.d}
+                      fill="none"
+                      stroke="transparent"
+                      strokeWidth="18"
+                      style={{ pointerEvents: 'stroke' }}
+                      onPointerEnter={() => showEdge(edge.id)}
+                      onPointerLeave={hideEdge}
+                    />
+                  </g>
+                ))}
+                {connecting && (
+                  <path
+                    d={edgeCurve(connecting.start, connecting.end).d}
+                    fill="none"
+                    strokeWidth="2"
+                    strokeDasharray="6 4"
+                    className="stroke-brand"
+                  />
+                )}
+              </svg>
 
-          <p className="pointer-events-none absolute right-4 bottom-4 hidden text-xs text-fg-muted lg:block">
-            Drag nodes to move them · Drag from a ● to connect · Ctrl + scroll
-            to zoom
-          </p>
+              {/* Add a node in the middle of a connection, or delete it */}
+              {edges.map((edge) => (
+                <div
+                  key={edge.id}
+                  className={`absolute flex -translate-x-1/2 -translate-y-1/2 gap-1 focus-within:opacity-100 ${hoverEdge === edge.id ? 'opacity-100' : 'opacity-0'}`}
+                  style={{ left: edge.mid.x, top: edge.mid.y }}
+                  onPointerEnter={() => showEdge(edge.id)}
+                  onPointerLeave={hideEdge}
+                >
+                  <button
+                    type="button"
+                    aria-label={`Add a node between ${edge.a.name} and ${edge.b.name}`}
+                    title="Add a node here"
+                    className={NODE_TOOL}
+                    onClick={() => addBetween(edge)}
+                  >
+                    <Plus aria-hidden="true" className="size-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete connection from ${edge.a.name} to ${edge.b.name}`}
+                    title="Delete connection"
+                    className={NODE_TOOL}
+                    onClick={() => update(removeConnection(draft, edge.id))}
+                  >
+                    <Trash2 aria-hidden="true" className="size-3.5" />
+                  </button>
+                </div>
+              ))}
 
-          {message && (
-            <p
-              role={message.tone === 'error' ? 'alert' : 'status'}
-              className={`absolute top-4 left-1/2 z-20 flex w-fit max-w-[calc(100%-2rem)] -translate-x-1/2 cursor-default items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold shadow-lg ${message.tone === 'error' ? 'border-danger bg-danger-subtle text-danger' : 'border-success bg-success-subtle text-success'}`}
-            >
-              {message.tone === 'error' ? (
-                <TriangleAlert aria-hidden="true" className="size-5 shrink-0" />
-              ) : (
-                <CircleCheck aria-hidden="true" className="size-5 shrink-0" />
+              {draft.nodes.map((node) => (
+                <CanvasNode
+                  key={node.id}
+                  node={node}
+                  ctx={ctx}
+                  zoom={view.z}
+                  selected={node.id === selectedId}
+                  issues={issues.nodes[node.id] ?? []}
+                  connectedOutputs={connectedOutputs.get(node.id) ?? NONE}
+                  dropTarget={Boolean(
+                    connecting &&
+                    canConnect(
+                      draft,
+                      connecting.from,
+                      connecting.output,
+                      node.id,
+                    ),
+                  )}
+                  onSelect={select}
+                  onMove={(id, position) =>
+                    update(moveNode(draft, id, position))
+                  }
+                  onDelete={deleteNode}
+                  onDuplicate={duplicate}
+                  runStatus={runsOpen ? runStatuses.get(node.id) : undefined}
+                  onAddAfter={addAfter}
+                  onStartConnect={startConnect}
+                />
+              ))}
+
+              {!draft.nodes.length && (
+                <button
+                  type="button"
+                  onClick={() => openPicker({ mode: 'trigger' })}
+                  className={`absolute flex w-60 -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-border-control bg-surface/70 px-6 py-8 text-center hover:border-brand hover:text-brand ${FOCUS}`}
+                  style={{ left: 0, top: 0 }}
+                >
+                  <Plus aria-hidden="true" className="size-8" />
+                  <span className="text-sm font-semibold">Add first step</span>
+                  <span className="text-xs text-fg-muted">
+                    Choose the trigger that starts this workflow
+                  </span>
+                </button>
               )}
-              {message.text}
+            </div>
+
+            <button
+              type="button"
+              onClick={addFloating}
+              className={`absolute top-4 right-4 z-10 inline-flex items-center gap-1.5 rounded-lg border border-border-control bg-surface px-3 py-1.5 text-sm font-semibold text-fg-secondary shadow-xs hover:border-brand hover:text-brand ${FOCUS}`}
+            >
+              <Plus aria-hidden="true" className="size-4" />
+              Add node
+            </button>
+
+            <div className="absolute bottom-4 left-4 z-10 flex cursor-default items-center gap-1 rounded-lg border border-border bg-surface p-1 shadow-xs">
+              <button
+                type="button"
+                className={TOOL_BUTTON}
+                aria-label="Fit to view"
+                title="Fit to view"
+                onClick={fitView}
+              >
+                <Maximize2 aria-hidden="true" className="size-4" />
+              </button>
+              <button
+                type="button"
+                className={TOOL_BUTTON}
+                aria-label="Zoom in"
+                disabled={view.z >= ZOOM_MAX}
+                onClick={() => zoomBy(ZOOM_FACTOR)}
+              >
+                <Plus aria-hidden="true" className="size-4" />
+              </button>
+              <button
+                type="button"
+                className={TOOL_BUTTON}
+                aria-label="Zoom out"
+                disabled={view.z <= ZOOM_MIN}
+                onClick={() => zoomBy(1 / ZOOM_FACTOR)}
+              >
+                <Minus aria-hidden="true" className="size-4" />
+              </button>
+              <span
+                aria-live="polite"
+                className="w-10 text-center text-[11px] text-fg-muted tabular-nums"
+              >
+                {Math.round(view.z * 100)}%
+              </span>
+              <button
+                type="button"
+                className={TOOL_BUTTON}
+                aria-label="Tidy up"
+                title="Tidy up: line the nodes up"
+                disabled={draft.nodes.length < 2}
+                onClick={() => {
+                  const next = tidyUp(draft)
+                  draftRef.current = next
+                  update(next)
+                  requestAnimationFrame(fitView)
+                }}
+              >
+                <Network aria-hidden="true" className="size-4 -rotate-90" />
+              </button>
+            </div>
+
+            <p className="pointer-events-none absolute right-4 bottom-4 hidden text-xs text-fg-muted lg:block">
+              Drag nodes to move them · Drag from a ● to connect · Ctrl + scroll
+              to zoom
             </p>
+
+            {message && (
+              <p
+                role={message.tone === 'error' ? 'alert' : 'status'}
+                className={`absolute top-4 left-1/2 z-20 flex w-fit max-w-[calc(100%-2rem)] -translate-x-1/2 cursor-default items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold shadow-lg ${message.tone === 'error' ? 'border-danger bg-danger-subtle text-danger' : 'border-success bg-success-subtle text-success'}`}
+              >
+                {message.tone === 'error' ? (
+                  <TriangleAlert
+                    aria-hidden="true"
+                    className="size-5 shrink-0"
+                  />
+                ) : (
+                  <CircleCheck aria-hidden="true" className="size-5 shrink-0" />
+                )}
+                {message.text}
+              </p>
+            )}
+          </div>
+          {canRun && runsOpen && savedId && (
+            <RunPanel
+              workflowId={savedId}
+              selectedRunId={selectedRunId}
+              onSelectRun={setSelectedRunId}
+              onClose={() => setRunsOpen(false)}
+            />
           )}
         </div>
 

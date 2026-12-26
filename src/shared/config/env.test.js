@@ -53,4 +53,23 @@ describe('env', () => {
       expect((await loadEnv(undefined, undefined)).googleClientId).toBe('')
     })
   })
+
+  describe('automation API URL', () => {
+    const load = async (value) => {
+      vi.stubEnv('VITE_AUTOMATION_API_URL', value)
+      vi.resetModules()
+      return (await import('@/shared/config/env')).env.automationApiUrl
+    }
+
+    it('is the configured URL, trimmed, without a trailing slash', async () => {
+      expect(await load(' http://localhost:4100/ ')).toBe(
+        'http://localhost:4100',
+      )
+    })
+
+    it('is empty when missing or blank: workflows use the sample store', async () => {
+      expect(await load(undefined)).toBe('')
+      expect(await load('  ')).toBe('')
+    })
+  })
 })

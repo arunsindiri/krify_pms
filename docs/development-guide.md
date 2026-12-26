@@ -23,11 +23,12 @@ Use `npm ci` for a first install or to reproduce the committed dependency set; i
 
 ## Environment variables
 
-| Variable                | Used by          | Purpose                                                                                                                                             |
-| ----------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VITE_API_BASE_URL`     | browser (public) | Base URL of the shared Axios client. `/api` in development (see [Development API proxy](#development-api-proxy)); unset keeps requests refused      |
-| `API_PROXY_TARGET`      | Vite server only | Backend origin the dev server forwards `/api` to. Never bundled into the browser. Empty until the backend is available                              |
-| `VITE_GOOGLE_CLIENT_ID` | browser (public) | Google OAuth Web client ID (public; never the secret). Optional: without it Google sign-in is unavailable (see [Google Sign-In](google-sign-in.md)) |
+| Variable                  | Used by          | Purpose                                                                                                                                                                      |
+| ------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_API_BASE_URL`       | browser (public) | Base URL of the shared Axios client. `/api` in development (see [Development API proxy](#development-api-proxy)); unset keeps requests refused                               |
+| `API_PROXY_TARGET`        | Vite server only | Backend origin the dev server forwards `/api` to. Never bundled into the browser. Empty until the backend is available                                                       |
+| `VITE_GOOGLE_CLIENT_ID`   | browser (public) | Google OAuth Web client ID (public; never the secret). Optional: without it Google sign-in is unavailable (see [Google Sign-In](google-sign-in.md))                          |
+| `VITE_AUTOMATION_API_URL` | browser (public) | The automation backend for Workflows (e.g. `http://localhost:4100`, from `npm run start:all` in krify-automation). Unset: Workflows use browser sample data and nothing runs |
 
 All `VITE_*` variables are bundled into the browser build and are **public**; `API_PROXY_TARGET` has no `VITE_` prefix and is read only by `vite.api-proxy.js`. Never put secrets or tokens in them. `.env.local` is git-ignored; `.env.example` is tracked. Variables are read only in `src/shared/config/env.js`. The app starts without a backend URL or Google client ID, but API requests are refused until `VITE_API_BASE_URL` is set, and Google sign-in stays unavailable without `VITE_GOOGLE_CLIENT_ID`. Restart the dev server after changing it.
 

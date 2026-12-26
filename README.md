@@ -8,7 +8,7 @@ Frontend for **Krify PMS**, a Project Management System.
 - **Admin area** (`/admin`, Org Admin only): Dashboard, Members, Member details, Spaces and Space details (with members) on real endpoints; Projects states the missing backend API ([docs/admin-screens.md](docs/admin-screens.md)).
 - **Project List** (Figma node 139:48) exists only as a development preview with fixture data, because the backend has no project or task API ([docs/work-items.md](docs/work-items.md)).
 - **Development previews** (`/__preview/*`, absent from production builds) run the real screens on contract-based fixtures while no backend is reachable.
-- **Workflows** (`/workflows`, an n8n-style canvas of connected nodes) is frontend only: workflows are stored in the browser and do not run until a backend exists.
+- **Workflows** (`/workflows`, an n8n-style canvas of connected nodes) works two ways. With `VITE_AUTOMATION_API_URL` set to the automation backend (krify-automation, e.g. `http://localhost:4100`), workflows are saved there, **Run** runs them, and **Executions** shows each run step by step. Without it (the GitHub Pages demo), workflows are stored in the browser and do not run.
 - **Not done yet:** live validation against the deployed backend (no domain yet), business screens beyond the above, the administrator-contact link of the login page, and the APIs listed as pending in the docs. The foundation is not claimed to be production-ready.
 
 ## Tech stack
@@ -17,21 +17,21 @@ Sign-in and the Admin area are built on the backend's API. Screens whose API doe
 
 **Application**
 
-| Area                 | Technology                                       | Used for                                                                             |
-| -------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| Language             | JavaScript (JSX)                                 | All source code (no TypeScript)                                                      |
-| UI                   | React 19                                         | Components and screens                                                               |
-| Build and dev server | Vite 8                                           | Development server and production builds                                             |
-| Styling              | Tailwind CSS v4                                  | Styling through Krify's design tokens (`src/shared/styles/theme.css`)                |
-| Icons and font       | Lucide React, Inter (self-hosted)                | Icons; the application font                                                          |
-| Routing              | React Router 8                                   | Pages and route-level lazy loading                                                   |
-| Server data          | TanStack Query (+ Devtools)                      | Loading, caching and saving data                                                     |
-| App state            | Redux Toolkit, React Redux                       | Shared application state                                                             |
-| HTTP                 | Axios                                            | Central API client for the backend                                                   |
-| Large lists          | TanStack Virtual                                 | Virtualized rows in the DataGrid                                                     |
-| Drag and drop        | @dnd-kit                                         | Reordering in the project screens                                                    |
-| Workflow canvas      | Own code (`src/shared/ui/useCanvasView.js`), SVG | Pan, pinch and zoom, node dragging and connection lines in Workflows |
-| Dialogs              | Native `<dialog>` element                        | Modal dialogs and the full-screen editors                                            |
+| Area                 | Technology                                       | Used for                                                              |
+| -------------------- | ------------------------------------------------ | --------------------------------------------------------------------- |
+| Language             | JavaScript (JSX)                                 | All source code (no TypeScript)                                       |
+| UI                   | React 19                                         | Components and screens                                                |
+| Build and dev server | Vite 8                                           | Development server and production builds                              |
+| Styling              | Tailwind CSS v4                                  | Styling through Krify's design tokens (`src/shared/styles/theme.css`) |
+| Icons and font       | Lucide React, Inter (self-hosted)                | Icons; the application font                                           |
+| Routing              | React Router 8                                   | Pages and route-level lazy loading                                    |
+| Server data          | TanStack Query (+ Devtools)                      | Loading, caching and saving data                                      |
+| App state            | Redux Toolkit, React Redux                       | Shared application state                                              |
+| HTTP                 | Axios                                            | Central API client for the backend                                    |
+| Large lists          | TanStack Virtual                                 | Virtualized rows in the DataGrid                                      |
+| Drag and drop        | @dnd-kit                                         | Reordering in the project screens                                     |
+| Workflow canvas      | Own code (`src/shared/ui/useCanvasView.js`), SVG | Pan, pinch and zoom, node dragging and connection lines in Workflows  |
+| Dialogs              | Native `<dialog>` element                        | Modal dialogs and the full-screen editors                             |
 
 **Quality**
 

@@ -30,6 +30,7 @@ import {
   useToggleWorkflow,
   useWorkflowProjects,
   useWorkflows,
+  usesAutomationBackend,
 } from '@/modules/workflows/data/workflowQueries'
 import { hasWorkflowSampleData } from '@/modules/workflows/data/workflowDb'
 import { describeNode, nodeType } from '@/modules/workflows/model/nodeCatalog'
@@ -317,7 +318,9 @@ function WorkflowRow({
  * The workflows of the workspace, laid out like Asana's Automations page:
  * filter, sort and search beside the title, summary cards, then a table with
  * sortable columns. Opening a workflow shows the n8n-style canvas editor.
- * Frontend preview on sample data (see workflowDb.js): nothing runs yet.
+ * With the automation backend (VITE_AUTOMATION_API_URL) workflows are saved
+ * and run there; otherwise this is a preview on sample data where nothing
+ * runs (see workflowQueries.js).
  */
 function WorkflowsPage() {
   const { me } = useCurrentUser()
@@ -364,6 +367,8 @@ function WorkflowsPage() {
     projects.find((p) => p.id === id)?.name ?? 'Unknown project'
 
   const activeCount = workflows.filter((w) => w.active).length
+  // the automation backend counts runs; in the sample store nothing runs
+  const runCount = workflows.reduce((sum, w) => sum + (w.runCount ?? 0), 0)
   const nodeCount = workflows.reduce((sum, w) => sum + w.nodes.length, 0)
   const firstCreated = workflows
     .map((w) => String(w.createdAt ?? ''))
@@ -405,7 +410,7 @@ function WorkflowsPage() {
         return
       }
     }
-    toggle.mutate({ id: workflow.id, active })
+    toggle.mutate({ id: workflow.id, active, version: workflow.version })
   }
   const duplicate = async (workflow) => {
     // fresh ids, the same structure
@@ -453,7 +458,8 @@ function WorkflowsPage() {
       onConfirm: () => reset.mutateAsync(),
     })
 
-  const sampleData = hasWorkflowSampleData()
+  // the browser's sample store (no backend): "Reset sample data" is offered
+  const sampleData = !usesAutomationBackend && hasWorkflowSampleData()
   const loading = projectsQuery.isPending || listQuery.isPending
   const failed = projectsQuery.isError || listQuery.isError
   const filtered = Boolean(
@@ -704,15 +710,19 @@ function WorkflowsPage() {
           </Button>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-warning-subtle px-3 py-2 text-sm text-fg-secondary">
+        <div
+          className={`mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-3 py-2 text-sm text-fg-secondary ${usesAutomationBackend ? 'bg-info-subtle' : 'bg-warning-subtle'}`}
+        >
           <Database
             aria-hidden="true"
-            className="size-4 shrink-0 text-warning"
+            className={`size-4 shrink-0 ${usesAutomationBackend ? 'text-info' : 'text-warning'}`}
           />
           <span className="min-w-0 flex-1">
-            {sampleData
-              ? 'Frontend preview with sample data. Changes are saved in this browser only, and workflows don’t run until the workflow server is connected.'
-              : 'The workflow server isn’t connected yet, so workflows are saved in this browser only and don’t run.'}
+            {usesAutomationBackend
+              ? 'Connected to the workflow server: workflows are saved there and run there. Test runs use sample tasks, and email, Slack and web requests are recorded, not really sent yet.'
+              : sampleData
+                ? 'Frontend preview with sample data. Changes are saved in this browser only, and workflows don’t run until the workflow server is connected.'
+                : 'The workflow server isn’t connected yet, so workflows are saved in this browser only and don’t run.'}
           </span>
           {sampleData && (
             <button
@@ -729,7 +739,7 @@ function WorkflowsPage() {
         <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Metric
             label="Workflow runs"
-            value={0}
+            value={runCount}
             detail={
               firstCreated
                 ? `Since ${formatShortDate(firstCreated.slice(0, 10))}`
@@ -771,6 +781,7 @@ function WorkflowsPage() {
           onSave={(input) => save.mutateAsync(input)}
           onClose={() => setBuilder(null)}
           describeError={describeWorkflowError}
+          canRun={usesAutomationBackend}
         />
       )}
       <ConfirmDialog

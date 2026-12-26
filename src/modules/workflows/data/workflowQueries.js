@@ -1,25 +1,37 @@
-// React Query hooks for workflows. The screens use only these; the data comes
-// from the frontend fake database today (workflowDb.js) and will come from
-// the backend once it exists, without changes here.
+// React Query hooks for workflows. The screens use only these. The data comes
+// from the automation backend when VITE_AUTOMATION_API_URL is set
+// (automationApi.js), otherwise from the browser's sample store
+// (workflowDb.js: the GitHub Pages demo, where nothing runs).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import * as api from '@/modules/workflows/data/automationApi'
 import * as db from '@/modules/workflows/data/workflowDb'
+import { env } from '@/shared/config/env'
+
+/** Whether workflows are saved in, and run by, the automation backend. */
+export const usesAutomationBackend = Boolean(env.automationApiUrl)
+const source = usesAutomationBackend ? api : db
 
 export const WORKFLOW_KEYS = {
   all: ['workflows'],
   list: () => ['workflows', 'list'],
   projects: () => ['workflows', 'projects'],
+  runs: (workflowId) => ['workflows', 'runs', workflowId],
+  run: (workflowId, runId) => ['workflows', 'runs', workflowId, runId],
 }
 
 export function useWorkflowProjects() {
   return useQuery({
     queryKey: WORKFLOW_KEYS.projects(),
-    queryFn: db.listProjects,
+    queryFn: source.listProjects,
     staleTime: Infinity,
   })
 }
 
 export function useWorkflows() {
-  return useQuery({ queryKey: WORKFLOW_KEYS.list(), queryFn: db.listWorkflows })
+  return useQuery({
+    queryKey: WORKFLOW_KEYS.list(),
+    queryFn: source.listWorkflows,
+  })
 }
 
 function useListMutation(mutationFn) {
@@ -31,10 +43,15 @@ function useListMutation(mutationFn) {
   })
 }
 
-/** Creates a workflow (no `id`) or updates one (`id` given). */
+/**
+ * Creates a workflow (no `id`) or updates one (`id` given, with the
+ * `version` it was read at, so a change by someone else is not overwritten).
+ */
 export function useSaveWorkflow(createdBy) {
-  return useListMutation(({ id, ...input }) =>
-    id ? db.updateWorkflow(id, input) : db.createWorkflow(input, createdBy),
+  return useListMutation(({ id, version, ...input }) =>
+    id
+      ? source.updateWorkflow(id, input, version)
+      : source.createWorkflow(input, createdBy),
   )
 }
 
@@ -43,7 +60,8 @@ export function useToggleWorkflow() {
   const queryClient = useQueryClient()
   const key = WORKFLOW_KEYS.list()
   return useMutation({
-    mutationFn: ({ id, active }) => db.updateWorkflow(id, { active }),
+    mutationFn: ({ id, active, version }) =>
+      source.updateWorkflow(id, { active }, version),
     onMutate: async ({ id, active }) => {
       await queryClient.cancelQueries({ queryKey: key })
       const previous = queryClient.getQueryData(key)
@@ -60,16 +78,88 @@ export function useToggleWorkflow() {
 }
 
 export function useDeleteWorkflow() {
-  return useListMutation((id) => db.deleteWorkflow(id))
+  return useListMutation((id) => source.deleteWorkflow(id))
 }
 
+/** Sample store only: throws every change away. */
 export function useResetWorkflows() {
   return useListMutation(() => db.resetWorkflows())
 }
 
+// ── Runs (automation backend only) ──────────────────────────────────────
+
+const UNFINISHED = new Set(['queued', 'running', 'waiting'])
+/** Whether a run can still change (the worker has not finished it). */
+export const isRunOpen = (run) => UNFINISHED.has(run?.status)
+
+/** The latest runs of a workflow; refreshes while one is unfinished. */
+export function useWorkflowRuns(workflowId) {
+  return useQuery({
+    queryKey: WORKFLOW_KEYS.runs(workflowId),
+    queryFn: () => api.listRuns(workflowId),
+    enabled: usesAutomationBackend && Boolean(workflowId),
+    refetchInterval: (query) =>
+      query.state.data?.some(
+        (r) => r.status === 'queued' || r.status === 'running',
+      )
+        ? 1000
+        : false,
+  })
+}
+
+/** One run with its steps; refreshes until the worker has finished it. */
+export function useWorkflowRun(workflowId, runId) {
+  return useQuery({
+    queryKey: WORKFLOW_KEYS.run(workflowId, runId),
+    queryFn: () => api.getRun(workflowId, runId),
+    enabled: usesAutomationBackend && Boolean(workflowId && runId),
+    refetchInterval: (query) => {
+      const status = query.state.data?.status
+      if (status === 'queued' || status === 'running') return 1000
+      // a paused run: look again now and then for when it goes on
+      return status === 'waiting' ? 15000 : false
+    },
+  })
+}
+
+function useRunMutation(mutationFn) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn,
+    onSuccess: (run) => {
+      queryClient.setQueryData(WORKFLOW_KEYS.run(run.workflowId, run.id), run)
+      queryClient.invalidateQueries({
+        queryKey: WORKFLOW_KEYS.runs(run.workflowId),
+      })
+      // "Last run" of the workflow list
+      queryClient.invalidateQueries({ queryKey: WORKFLOW_KEYS.list() })
+    },
+  })
+}
+
+/** Runs a saved workflow now, with sample trigger data. */
+export function useStartRun() {
+  return useRunMutation(({ workflowId, data }) =>
+    api.startRun(workflowId, data),
+  )
+}
+
+export function useCancelRun() {
+  return useRunMutation(({ workflowId, runId }) =>
+    api.cancelRun(workflowId, runId),
+  )
+}
+
+export function useRetryRun() {
+  return useRunMutation(({ workflowId, runId }) =>
+    api.retryRun(workflowId, runId),
+  )
+}
+
 /** A user-safe message for a failed workflow request. */
 export function describeWorkflowError(error) {
-  return error instanceof db.WorkflowDbError
+  return error instanceof db.WorkflowDbError ||
+    error instanceof api.AutomationApiError
     ? error.message
     : 'Something went wrong. Please try again.'
 }

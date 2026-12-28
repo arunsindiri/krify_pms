@@ -67,6 +67,28 @@ describe('automation API', () => {
     })
   })
 
+  it('searches tasks, and answers null for a task that does not exist', async () => {
+    request.mockReturnValueOnce(
+      answer({ data: [{ id: 'TSK-1' }], page: { hasMore: true } }),
+    )
+    expect(await api.searchTasks({ search: 'play' })).toEqual({
+      tasks: [{ id: 'TSK-1' }],
+      hasMore: true,
+    })
+    expect(request.mock.calls[0][0].params).toEqual({ search: 'play' })
+    request.mockReturnValueOnce(
+      fail(404, { code: 'TASK_NOT_FOUND', message: 'Task not found' }),
+    )
+    expect(await api.findTask('You')).toBeNull()
+    // an older backend without tasks is an error, not a missing task
+    request.mockReturnValueOnce(
+      fail(404, { code: 'NOT_FOUND', message: 'Route not found' }),
+    )
+    await expect(api.findTask('TSK-1')).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    })
+  })
+
   it('turns backend errors into messages people can act on', async () => {
     request.mockReturnValueOnce(
       fail(409, { code: 'VERSION_CONFLICT', message: 'changed' }),

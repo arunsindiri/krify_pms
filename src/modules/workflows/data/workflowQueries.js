@@ -2,7 +2,12 @@
 // from the automation backend when VITE_AUTOMATION_API_URL is set
 // (automationApi.js), otherwise from the browser's sample store
 // (workflowDb.js: the GitHub Pages demo, where nothing runs).
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import * as api from '@/modules/workflows/data/automationApi'
 import * as db from '@/modules/workflows/data/workflowDb'
 import { env } from '@/shared/config/env'
@@ -15,6 +20,8 @@ export const WORKFLOW_KEYS = {
   all: ['workflows'],
   list: () => ['workflows', 'list'],
   projects: () => ['workflows', 'projects'],
+  tasks: (query) => ['workflows', 'tasks', query],
+  task: (taskId) => ['workflows', 'task', taskId],
   runs: (workflowId) => ['workflows', 'runs', workflowId],
   run: (workflowId, runId) => ['workflows', 'runs', workflowId, runId],
 }
@@ -24,6 +31,24 @@ export function useWorkflowProjects() {
     queryKey: WORKFLOW_KEYS.projects(),
     queryFn: source.listProjects,
     staleTime: Infinity,
+  })
+}
+
+/** Tasks to choose from; the last list stays while the next one loads. */
+export function useTaskSearch({ search, projectId }) {
+  return useQuery({
+    queryKey: WORKFLOW_KEYS.tasks({ search, projectId }),
+    queryFn: () => source.searchTasks({ search, projectId }),
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** The task with this ID: null when there is none. */
+export function useTask(taskId) {
+  return useQuery({
+    queryKey: WORKFLOW_KEYS.task(taskId),
+    queryFn: () => source.findTask(taskId),
+    enabled: Boolean(taskId),
   })
 }
 

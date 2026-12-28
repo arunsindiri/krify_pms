@@ -1,167 +1,28 @@
-import { useId, useRef, useState } from 'react'
-import { Braces, Copy, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
+import { useState } from 'react'
+import { Copy, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
 import {
   OPERATORS,
   nodeType,
   operatorDef,
-  readable,
   visibleFields,
 } from '@/modules/workflows/model/nodeCatalog'
+import { usesData } from '@/modules/workflows/model/taskChoice'
 import {
   NODE_NAME_MAX,
   availableData,
-  dataToken,
 } from '@/modules/workflows/model/workflowGraph'
+import ExpressionInput from '@/modules/workflows/components/ExpressionInput'
 import NodeIcon from '@/modules/workflows/components/NodeIcon'
 import { toneOf } from '@/modules/workflows/components/nodeIcons'
+import {
+  CONTROL,
+  FOCUS,
+  ICON_BUTTON,
+  LINK_BUTTON,
+} from '@/modules/workflows/components/settingsStyles'
+import TaskField from '@/modules/workflows/components/TaskField'
 import Input from '@/shared/ui/Input'
 import Select from '@/shared/ui/Select'
-
-const FOCUS =
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus'
-const CONTROL = `block w-full rounded-lg border border-border-control bg-surface px-3 py-2 text-sm text-fg placeholder:text-fg-muted ${FOCUS}`
-const ICON_BUTTON = `inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-page hover:text-fg ${FOCUS}`
-const LINK_BUTTON = `inline-flex items-center gap-1 rounded text-sm font-medium text-brand hover:underline ${FOCUS}`
-
-// The data of earlier nodes, to put into a field: n8n's "drag a field from
-// the input" as a list. Choosing a field inserts its expression.
-function DataPicker({ groups, onInsert, onClose }) {
-  if (!groups.length) {
-    return (
-      <div className="mt-1 rounded-lg border border-border bg-surface p-3 text-xs text-fg-muted shadow-md">
-        No data yet. Connect this node after a trigger or another step to use
-        its data.
-        <button
-          type="button"
-          className={`ml-2 ${LINK_BUTTON} text-xs`}
-          onClick={onClose}
-        >
-          Close
-        </button>
-      </div>
-    )
-  }
-  return (
-    <div
-      role="group"
-      aria-label="Data from earlier steps"
-      className="mt-1 max-h-64 overflow-y-auto rounded-lg border border-border bg-surface py-1 shadow-md"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.preventDefault()
-          e.stopPropagation()
-          onClose()
-        }
-      }}
-    >
-      {groups.map(({ node, fields }) => (
-        <div key={node.id} className="py-1">
-          <p className="px-3 py-1 text-xs font-semibold text-fg-muted">
-            {node.name}
-          </p>
-          {fields.map((f) => (
-            <button
-              key={f.path}
-              type="button"
-              onClick={() => onInsert(dataToken(node.name, f.path))}
-              className={`flex w-full items-baseline gap-2 px-3 py-1.5 text-left text-sm hover:bg-page ${FOCUS}`}
-              aria-label={`Insert ${f.label} from ${node.name}`}
-            >
-              <span className="text-fg">{f.label}</span>
-              <span className="ml-auto truncate text-xs text-fg-muted">
-                {f.example}
-              </span>
-            </button>
-          ))}
-        </div>
-      ))}
-    </div>
-  )
-}
-
-/**
- * A text setting that can use data from earlier steps, through the
- * "Insert data" button. One line, several lines, or code.
- */
-function ExpressionInput({
-  label,
-  hideLabel,
-  value,
-  onChange,
-  multiline,
-  code,
-  placeholder,
-  error,
-  dataGroups,
-  expression = true,
-}) {
-  const id = useId()
-  const ref = useRef(null)
-  const [picking, setPicking] = useState(false)
-  const insert = (token) => {
-    const el = ref.current
-    const text = String(value ?? '')
-    const start = el?.selectionStart ?? text.length
-    const end = el?.selectionEnd ?? text.length
-    onChange(`${text.slice(0, start)}${token}${text.slice(end)}`)
-    setPicking(false)
-    requestAnimationFrame(() => {
-      el?.focus()
-      const at = start + token.length
-      el?.setSelectionRange?.(at, at)
-    })
-  }
-  const Tag = multiline || code ? 'textarea' : 'input'
-  const usesData = /\{\{.*\}\}/.test(String(value ?? ''))
-  return (
-    <div className="w-full">
-      <div className="mb-1.5 flex items-center gap-2">
-        <label
-          htmlFor={id}
-          className={hideLabel ? 'sr-only' : 'text-sm font-semibold text-fg'}
-        >
-          {label}
-        </label>
-        {expression && (
-          <button
-            type="button"
-            aria-expanded={picking}
-            aria-label={`Insert data into ${label}`}
-            title="Use data from an earlier step"
-            onClick={() => setPicking((p) => !p)}
-            className={`ml-auto inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs font-medium text-fg-muted hover:bg-page hover:text-brand ${FOCUS}`}
-          >
-            <Braces aria-hidden="true" className="size-3.5" />
-            Data
-          </button>
-        )}
-      </div>
-      <Tag
-        ref={ref}
-        id={id}
-        value={value ?? ''}
-        placeholder={placeholder}
-        rows={code ? 6 : multiline ? 3 : undefined}
-        spellCheck={code ? false : undefined}
-        aria-invalid={error ? true : undefined}
-        onChange={(e) => onChange(e.target.value)}
-        className={`${CONTROL} ${code ? 'font-mono text-xs' : ''} ${error ? 'border-danger' : ''}`}
-      />
-      {usesData && !code && (
-        <p className="mt-1 text-xs break-words text-fg-muted">
-          Uses: {readable(value)}
-        </p>
-      )}
-      {picking && (
-        <DataPicker
-          groups={dataGroups}
-          onInsert={insert}
-          onClose={() => setPicking(false)}
-        />
-      )}
-    </div>
-  )
-}
 
 function RemoveRow({ label, onClick }) {
   return (
@@ -372,6 +233,18 @@ function Field({ field, config, onChange, projects, dataGroups }) {
       />
     )
   }
+  if (field.kind === 'task') {
+    const project = projects.find((p) => p.id === config[field.searchIn])
+    return (
+      <TaskField
+        label={field.label}
+        value={value}
+        project={project}
+        dataGroups={dataGroups}
+        onChange={set}
+      />
+    )
+  }
   if (field.kind === 'number') {
     return (
       <Input
@@ -463,6 +336,8 @@ function NodeSettings({
     // a new project makes its section and member choices invalid
     for (const f of def?.fields ?? []) {
       if (f.projectField === key) next[f.key] = ''
+      // … and a task chosen from the old one (not data of an earlier step)
+      if (f.searchIn === key && !usesData(next[f.key])) next[f.key] = ''
     }
     onConfig(next)
   }

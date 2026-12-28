@@ -173,7 +173,7 @@ const shorten = (text, max = 40) => {
 // "{{ $('Task overdue').task.priority }}" reads as "Task overdue › priority".
 export const readable = (text) =>
   String(text ?? '').replace(
-    /\{\{\s*\$\('([^']*)'\)\.?([\w.]*)\s*\}\}/g,
+    /\{\{\s*\$\('([^']*)'\)\.?([\w.[\]]*)\s*\}\}/g,
     (_m, node, path) =>
       `[${node}${path ? ` › ${path.split('.').at(-1)}` : ''}]`,
   )
@@ -181,10 +181,8 @@ export const readable = (text) =>
 const taskIdField = {
   key: 'taskId',
   label: 'Task',
-  kind: 'text',
-  expression: true,
+  kind: 'task',
   required: true,
-  placeholder: 'Task ID, or data from an earlier step',
   // filled in with the task of the step before, when there is one
   prefill: 'task.id',
 }
@@ -512,8 +510,9 @@ export const NODE_TYPES = [
     label: 'Assign task',
     description: 'Gives a task to a project member.',
     fields: [
-      taskIdField,
       { key: 'projectId', label: 'Project', kind: 'project', required: true },
+      // only the tasks of the chosen project are offered
+      { ...taskIdField, searchIn: 'projectId' },
       {
         key: 'memberId',
         label: 'Assignee',
@@ -631,6 +630,7 @@ export const NODE_TYPES = [
     data: () => [
       { path: 'count', label: 'Number of tasks', example: '7' },
       { path: 'tasks', label: 'Tasks (list)', example: '[ … ]' },
+      { path: 'tasks[0].id', label: 'First task ID', example: 'TSK-1042' },
       { path: 'tasks[0].name', label: 'First task name', example: 'Fix bug' },
     ],
     describe: (c, ctx) =>

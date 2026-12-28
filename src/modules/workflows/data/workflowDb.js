@@ -16,17 +16,18 @@ export const STORAGE_KEY = 'krify.workflows.db.v1'
 const LATENCY_MS = import.meta.env.MODE === 'test' ? 0 : 200
 
 let memory = null
-let sample = { projects: [], buildWorkflows: () => [] }
+let sample = { projects: [], tasks: [], buildWorkflows: () => [] }
 
 /**
  * Hands the store its starting data: the projects Krify nodes can use (with
- * their sections and members) and a function that builds the sample
+ * their sections and members), the tasks to choose from, and a function that builds the sample
  * workflows. Called once by development code before the screens load.
- * @param {{ projects: object[], buildWorkflows: () => object[] }} data
+ * @param {{ projects: object[], tasks?: object[], buildWorkflows: () => object[] }} data
  */
-export function setWorkflowSampleData({ projects, buildWorkflows }) {
+export function setWorkflowSampleData({ projects, tasks, buildWorkflows }) {
   sample = {
     projects: projects ?? [],
+    tasks: tasks ?? [],
     buildWorkflows: buildWorkflows ?? (() => []),
   }
   memory = null
@@ -92,6 +93,25 @@ const pick = ({ name, active, nodes, connections }) =>
 export async function listProjects() {
   await wait()
   return clone(sample.projects)
+}
+
+/** Tasks whose name or ID contains `search`, for the task picker. */
+export async function searchTasks({ search = '', projectId = '' } = {}) {
+  await wait()
+  const text = search.trim().toLowerCase()
+  const tasks = sample.tasks.filter(
+    (t) =>
+      (!projectId || t.project.id === projectId) &&
+      (t.name.toLowerCase().includes(text) ||
+        t.id.toLowerCase().includes(text)),
+  )
+  return { tasks: clone(tasks), hasMore: false }
+}
+
+/** One task as the picker shows it, or null when it does not exist. */
+export async function findTask(taskId) {
+  await wait()
+  return clone(sample.tasks.find((t) => t.id === taskId) ?? null)
 }
 
 /** Every workflow, most recently changed first. */

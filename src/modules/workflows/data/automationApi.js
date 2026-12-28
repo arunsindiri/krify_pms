@@ -81,6 +81,31 @@ export async function listProjects() {
   return (await call({ url: '/projects' })).data
 }
 
+/**
+ * Tasks whose name or ID contains `search`, for the task picker.
+ * @returns {Promise<{ tasks: object[], hasMore: boolean }>}
+ */
+export async function searchTasks({ search = '', projectId = '' } = {}) {
+  const body = await call({
+    url: '/tasks',
+    params: {
+      ...(search ? { search } : {}),
+      ...(projectId ? { projectId } : {}),
+    },
+  })
+  return { tasks: body.data, hasMore: body.page.hasMore }
+}
+
+/** One task as the picker shows it, or null when it does not exist. */
+export async function findTask(taskId) {
+  try {
+    return (await call({ url: `/tasks/${encodeURIComponent(taskId)}` })).data
+  } catch (err) {
+    if (err.code === 'TASK_NOT_FOUND') return null
+    throw err
+  }
+}
+
 /** Every workflow, most recently changed first (all pages). */
 export async function listWorkflows() {
   const all = []

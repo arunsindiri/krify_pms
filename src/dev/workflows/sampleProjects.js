@@ -63,3 +63,60 @@ export const SAMPLE_PROJECTS = [
     members: [PEOPLE.kiran, PEOPLE.sana, PEOPLE.priya, PEOPLE.vikram],
   },
 ]
+
+// The tasks to choose from, the same as the automation backend's sample.
+const task = (id, projectId, section, name, priority, assignee, completed) => {
+  const project = SAMPLE_PROJECTS.find((p) => p.id === projectId)
+  return {
+    id,
+    name,
+    priority,
+    section,
+    completed: Boolean(completed),
+    assignee,
+    project: { id: project.id, name: project.name },
+  }
+}
+export const SAMPLE_TASKS = [
+  task(
+    'TSK-1001',
+    'roadscope',
+    'In progress',
+    'Fix login bug',
+    'High',
+    PEOPLE.priya,
+  ),
+  task(
+    'TSK-1005',
+    'tuneconnect',
+    'In progress',
+    'Playlist sharing',
+    'Urgent',
+    PEOPLE.sana,
+  ),
+  task(
+    'TSK-1003',
+    'roadscope',
+    'In review',
+    'Review map screen',
+    'Low',
+    PEOPLE.meera,
+  ),
+  task(
+    'TSK-1002',
+    'roadscope',
+    'To do',
+    'Write release notes',
+    'Medium',
+    PEOPLE.arjun,
+  ),
+  task(
+    'TSK-1004',
+    'roadscope',
+    'Done',
+    'Set up CI',
+    'Medium',
+    PEOPLE.kiran,
+    true,
+  ),
+]

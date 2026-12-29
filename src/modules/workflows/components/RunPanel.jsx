@@ -2,6 +2,7 @@ import { RotateCcw, Square, X } from 'lucide-react'
 import {
   describeWorkflowError,
   useCancelRun,
+  useDecideStep,
   useRetryRun,
   useWorkflowRun,
   useWorkflowRuns,
@@ -58,10 +59,48 @@ function Json({ label, value }) {
   )
 }
 
+/** The question of an "Ask for approval" step, and its buttons or answer. */
+function Approval({ step, disabled, onDecide }) {
+  const { question, approved, decidedBy } = step.output ?? {}
+  if (typeof approved === 'boolean')
+    return (
+      <p className="mt-1 text-sm text-fg-secondary">
+        {question} <strong>{approved ? 'Approved' : 'Rejected'}</strong>
+        {decidedBy && ` by ${decidedBy}`}
+      </p>
+    )
+  return (
+    <div className="mt-2 rounded-md bg-warning-subtle px-3 py-2">
+      <p className="text-sm text-fg">{question}</p>
+      {step.status === 'waiting' && (
+        <div className="mt-2 flex gap-2">
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => onDecide(true)}
+            className={`h-8 rounded-md bg-brand px-3 text-sm font-semibold text-fg-inverse hover:bg-brand-hover disabled:opacity-60 ${FOCUS}`}
+          >
+            Approve
+          </button>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => onDecide(false)}
+            className={`h-8 rounded-md border border-border-control bg-surface px-3 text-sm font-semibold text-fg-secondary hover:bg-page disabled:opacity-60 ${FOCUS}`}
+          >
+            Reject
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function RunDetail({ workflowId, runId, onSelectRun }) {
   const runQuery = useWorkflowRun(workflowId, runId)
   const cancel = useCancelRun()
   const retry = useRetryRun()
+  const decide = useDecideStep()
   const run = runQuery.data
   if (runQuery.isPending)
     return <p className="p-4 text-sm text-fg-muted">Loading the run…</p>
@@ -71,7 +110,7 @@ function RunDetail({ workflowId, runId, onSelectRun }) {
         {describeWorkflowError(runQuery.error)}
       </p>
     )
-  const actionError = cancel.error ?? retry.error
+  const actionError = cancel.error ?? retry.error ?? decide.error
   return (
     <div className="min-w-0 flex-1 overflow-auto p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -150,18 +189,24 @@ function RunDetail({ workflowId, runId, onSelectRun }) {
                   → {step.outputBranch}
                 </span>
               )}
-              {step.output?.simulated && (
-                <span
-                  title="Email, Slack, notifications and web requests are recorded, not really sent, until they are connected"
-                  className="text-[11px] text-fg-muted"
-                >
-                  not really sent
-                </span>
-              )}
               <StatusPill status={step.status} />
             </div>
             {step.error && (
               <p className="mt-1 text-sm text-danger">{step.error}</p>
+            )}
+            {step.nodeType === 'logic.approval' && (
+              <Approval
+                step={step}
+                disabled={decide.isPending}
+                onDecide={(approved) =>
+                  decide.mutate({
+                    workflowId,
+                    runId,
+                    sequence: step.sequence,
+                    approved,
+                  })
+                }
+              />
             )}
             <Json label="Output" value={step.output} />
           </li>
@@ -186,8 +231,7 @@ function RunPanel({ workflowId, selectedRunId, onSelectRun, onClose }) {
       <header className="flex items-center gap-2 border-b border-border px-3 py-2">
         <h2 className="text-sm font-semibold text-fg">Executions</h2>
         <span className="text-xs text-fg-muted">
-          Test runs use sample data. Email, Slack and web requests are not
-          really sent yet.
+          Test runs use sample tasks.
         </span>
         <button
           type="button"

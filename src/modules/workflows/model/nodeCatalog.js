@@ -1,6 +1,6 @@
 // The node types a workflow is built from, in the spirit of n8n: triggers
-// start a workflow, the other nodes act on Krify, decide where the data goes,
-// send messages or transform data. Pure data and functions, no React.
+// start a workflow, the other nodes act on Krify, decide where the data goes
+// or work out dates. Pure data and functions, no React.
 //
 // A node type:
 // - `type`: stable id saved in workflows (never rename one)
@@ -8,9 +8,9 @@
 // - `label`, `description`: shown in the picker and as the node's default name
 // - `trigger`: true for nodes that start a workflow (they have no input)
 // - `fields`: its settings, rendered by the settings panel. Field kinds:
-//   text (one line), textarea, code, number, select (`options`), project,
+//   text (one line), textarea, number, select (`options`), project,
 //   section / member (of the project chosen in `projectField`), conditions
-//   (IF / Filter rules), pairs (name = value rows), cases (Switch values).
+//   (IF rules), cases (Switch values).
 //   `expression: true` lets the field use data from earlier nodes through
 //   {{ $('Node name').path }}. `visible(config)` hides a field that does not
 //   apply. `required` fields must be filled before the workflow can be
@@ -26,16 +26,11 @@
 export const GROUPS = [
   { id: 'trigger', label: 'Triggers', hint: 'Start the workflow' },
   { id: 'krify', label: 'Krify PMS', hint: 'Work with tasks and projects' },
-  { id: 'logic', label: 'Flow logic', hint: 'Branch, wait, loop and merge' },
-  {
-    id: 'communication',
-    label: 'Communication',
-    hint: 'Email, Slack and notifications',
-  },
+  { id: 'logic', label: 'Flow logic', hint: 'Branch, wait and loop' },
   {
     id: 'data',
-    label: 'Data & integrations',
-    hint: 'Call APIs and change data',
+    label: 'Data',
+    hint: 'Work out dates',
   },
 ]
 
@@ -46,7 +41,7 @@ export const PRIORITIES = [
   { id: 'low', name: 'Low' },
 ]
 
-// Condition operators of IF and Filter. `unary` ones need no value to compare.
+// Condition operators of IF. `unary` ones need no value to compare.
 export const OPERATORS = [
   { id: 'equals', name: 'is equal to' },
   { id: 'not_equals', name: 'is not equal to' },
@@ -66,16 +61,18 @@ const TASK_EVENTS = [
   { id: 'moved', name: 'Task moved to a section' },
   { id: 'completed', name: 'Task completed' },
   { id: 'assigned', name: 'Task assigned' },
-  { id: 'comment', name: 'Comment added' },
   { id: 'due_soon', name: 'Due date approaching' },
   { id: 'overdue', name: 'Task overdue' },
 ]
-const PROJECT_EVENTS = [
-  { id: 'created', name: 'Project created' },
-  { id: 'updated', name: 'Project updated' },
-  { id: 'member_added', name: 'Member added' },
-  { id: 'archived', name: 'Project archived' },
-]
+// The item types of a Krify project.
+const TASK_TYPES = [
+  'Task',
+  'Bug',
+  'Story',
+  'Milestone',
+  'Risk',
+  'Change Request',
+].map((name) => ({ id: name, name }))
 const TASK_FIELDS = [
   { id: 'name', name: 'Name' },
   { id: 'description', name: 'Description' },
@@ -89,12 +86,12 @@ const TASK_FILTERS = [
   { id: 'overdue', name: 'Overdue tasks' },
   { id: 'due_today', name: 'Due today' },
   { id: 'due_week', name: 'Due this week' },
+  { id: 'unassigned', name: 'Tasks with no owner' },
+  { id: 'owner_left', name: 'Tasks of people who left' },
   { id: 'all', name: 'All tasks' },
 ]
-const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => ({
-  id: m,
-  name: m,
-}))
+// Chosen instead of a member: whoever owns the project when the step runs.
+export const PROJECT_OWNER = { id: 'project-owner', name: 'Project owner' }
 const TIME_UNITS = [
   { id: 'minutes', name: 'Minutes' },
   { id: 'hours', name: 'Hours' },
@@ -119,6 +116,7 @@ const taskData = (prefix = 'task') => [
     label: 'Description',
     example: 'Users can’t sign in with Google',
   },
+  { path: `${prefix}.type`, label: 'Type', example: 'Bug' },
   { path: `${prefix}.priority`, label: 'Priority', example: 'High' },
   { path: `${prefix}.section`, label: 'Section', example: 'In progress' },
   { path: `${prefix}.completed`, label: 'Completed', example: 'false' },
@@ -230,6 +228,13 @@ export const NODE_TYPES = [
         anyLabel: 'Any project',
       },
       {
+        key: 'taskType',
+        label: 'Task type',
+        kind: 'select',
+        options: [{ id: '', name: 'Any type' }, ...TASK_TYPES],
+        default: '',
+      },
+      {
         key: 'sectionId',
         label: 'Section',
         kind: 'section',
@@ -262,32 +267,9 @@ export const NODE_TYPES = [
       }
       if (c.event === 'due_soon')
         return `Due in ${c.days || 1} day${Number(c.days) === 1 || !c.days ? '' : 's'} · ${where}`
-      return `${nameOf(TASK_EVENTS, c.event) || 'Task event'} · ${where}`
+      const type = c.taskType ? ` · ${c.taskType}` : ''
+      return `${nameOf(TASK_EVENTS, c.event) || 'Task event'}${type} · ${where}`
     },
-  },
-  {
-    type: 'trigger.project',
-    group: 'trigger',
-    trigger: true,
-    label: 'Project event',
-    description: 'Runs when a project is created, changed or archived.',
-    fields: [
-      {
-        key: 'event',
-        label: 'Event',
-        kind: 'select',
-        options: PROJECT_EVENTS,
-        default: 'created',
-      },
-    ],
-    outputs: () => ONE,
-    data: () => [
-      { path: 'event', label: 'Event', example: 'created' },
-      ...projectData,
-      { path: 'project.owner', label: 'Project owner', example: 'Meera Nair' },
-      ...userData,
-    ],
-    describe: (c) => nameOf(PROJECT_EVENTS, c.event) || 'Project event',
   },
   {
     type: 'trigger.schedule',
@@ -355,50 +337,6 @@ export const NODE_TYPES = [
         return `Every ${nameOf(WEEKDAYS, c.weekday)} at ${c.time || '?'}`
       return `Every day at ${c.time || '?'}`
     },
-  },
-  {
-    type: 'trigger.webhook',
-    group: 'trigger',
-    trigger: true,
-    label: 'Webhook',
-    description: 'Runs when another app sends a request to its URL.',
-    fields: [
-      {
-        key: 'method',
-        label: 'HTTP method',
-        kind: 'select',
-        options: HTTP_METHODS,
-        default: 'POST',
-      },
-      {
-        key: 'path',
-        label: 'Path',
-        kind: 'text',
-        required: true,
-        pattern: /^[\w-]+(\/[\w-]+)*$/,
-        patternMessage: 'Use letters, numbers, - and _ (and / between parts).',
-        placeholder: 'new-bug',
-      },
-      {
-        key: 'auth',
-        label: 'Authentication',
-        kind: 'select',
-        options: [
-          { id: 'none', name: 'None' },
-          { id: 'header', name: 'Header token' },
-          { id: 'basic', name: 'Basic auth' },
-        ],
-        default: 'header',
-      },
-    ],
-    outputs: () => ONE,
-    data: () => [
-      { path: 'body', label: 'Body', example: '{ … }' },
-      { path: 'body.title', label: 'Body › title', example: 'Login fails' },
-      { path: 'headers', label: 'Headers', example: '{ … }' },
-      { path: 'query', label: 'Query', example: '{ … }' },
-    ],
-    describe: (c) => `${c.method || 'POST'} /webhook/${c.path || '…'}`,
   },
 
   // ── Krify PMS ─────────────────────────────────────────────────────────
@@ -518,13 +456,23 @@ export const NODE_TYPES = [
         label: 'Assignee',
         kind: 'member',
         projectField: 'projectId',
+        offersOwner: true,
         required: true,
+      },
+      {
+        key: 'reason',
+        label: 'Reason',
+        kind: 'text',
+        expression: true,
+        placeholder: 'Why the owner changes',
       },
     ],
     outputs: () => ONE,
     data: () => taskData(),
     describe: (c, ctx) =>
-      `Assign to ${memberName(ctx, c.projectId, c.memberId) || '…'}`,
+      c.memberId === PROJECT_OWNER.id
+        ? 'Assign to the project owner'
+        : `Assign to ${memberName(ctx, c.projectId, c.memberId) || '…'}`,
   },
   {
     type: 'krify.complete_task',
@@ -550,29 +498,6 @@ export const NODE_TYPES = [
       c.status === 'incomplete' ? 'Mark incomplete' : 'Mark complete',
   },
   {
-    type: 'krify.add_comment',
-    group: 'krify',
-    label: 'Add comment',
-    description: 'Posts a comment on a task.',
-    fields: [
-      taskIdField,
-      {
-        key: 'text',
-        label: 'Comment',
-        kind: 'textarea',
-        expression: true,
-        required: true,
-      },
-    ],
-    outputs: () => ONE,
-    data: () => [
-      { path: 'comment.id', label: 'Comment ID', example: 'CMT-88' },
-      { path: 'comment.text', label: 'Comment', example: 'Looks good' },
-    ],
-    describe: (c) =>
-      c.text ? `“${shorten(readable(c.text), 34)}”` : 'Write a comment',
-  },
-  {
     type: 'krify.create_subtask',
     group: 'krify',
     label: 'Create subtask',
@@ -591,6 +516,37 @@ export const NODE_TYPES = [
     data: () => taskData('subtask'),
     describe: (c) =>
       c.name ? `“${shorten(readable(c.name), 32)}”` : 'New subtask',
+  },
+  {
+    type: 'krify.add_checklist',
+    group: 'krify',
+    label: 'Add checklist',
+    description: 'Adds a checklist with its steps to a task.',
+    fields: [
+      taskIdField,
+      {
+        key: 'name',
+        label: 'Checklist name',
+        kind: 'text',
+        expression: true,
+        required: true,
+      },
+      {
+        key: 'steps',
+        label: 'Steps (one per line)',
+        kind: 'textarea',
+        expression: true,
+        required: true,
+      },
+    ],
+    outputs: () => ONE,
+    data: () => [
+      { path: 'checklist.id', label: 'Checklist ID', example: 'CHK-12' },
+      { path: 'checklist.name', label: 'Checklist name', example: 'Bug steps' },
+      { path: 'checklist.stepCount', label: 'Number of steps', example: '4' },
+    ],
+    describe: (c) =>
+      c.name ? `“${shorten(readable(c.name), 32)}”` : 'New checklist',
   },
   {
     type: 'krify.get_task',
@@ -616,6 +572,15 @@ export const NODE_TYPES = [
         kind: 'select',
         options: TASK_FILTERS,
         default: 'open',
+      },
+      {
+        key: 'days',
+        label: 'For at least (days)',
+        kind: 'number',
+        min: 0,
+        max: 365,
+        default: 2,
+        visible: (c) => c.filter === 'unassigned',
       },
       {
         key: 'limit',
@@ -696,34 +661,6 @@ export const NODE_TYPES = [
       c.value ? `By ${shorten(readable(c.value), 36)}` : 'Choose a value',
   },
   {
-    type: 'logic.filter',
-    group: 'logic',
-    label: 'Filter',
-    description: 'Keeps only the items that match. The rest stop here.',
-    fields: [
-      {
-        key: 'conditions',
-        label: 'Keep items where',
-        kind: 'conditions',
-        required: true,
-      },
-      {
-        key: 'combine',
-        label: 'Match',
-        kind: 'select',
-        options: [
-          { id: 'and', name: 'All conditions (AND)' },
-          { id: 'or', name: 'Any condition (OR)' },
-        ],
-        default: 'and',
-        visible: (c) => (c.conditions?.length ?? 0) > 1,
-      },
-    ],
-    outputs: () => [{ id: 'main', label: 'Kept' }],
-    passThrough: true,
-    describe: conditionSummary,
-  },
-  {
     type: 'logic.wait',
     group: 'logic',
     label: 'Wait',
@@ -754,6 +691,31 @@ export const NODE_TYPES = [
     },
   },
   {
+    type: 'logic.approval',
+    group: 'logic',
+    label: 'Ask for approval',
+    description: 'Pauses until a person clicks Approve or Reject.',
+    fields: [
+      {
+        key: 'question',
+        label: 'Question',
+        kind: 'textarea',
+        expression: true,
+        required: true,
+      },
+    ],
+    outputs: () => [
+      { id: 'approved', label: 'Approved' },
+      { id: 'rejected', label: 'Rejected' },
+    ],
+    data: () => [
+      { path: 'approved', label: 'Approved', example: 'true' },
+      { path: 'decidedBy', label: 'Answered by', example: 'usr-priya' },
+    ],
+    describe: (c) =>
+      c.question ? shorten(readable(c.question), 46) : 'Write a question',
+  },
+  {
     type: 'logic.loop',
     group: 'logic',
     label: 'Loop over items',
@@ -779,198 +741,8 @@ export const NODE_TYPES = [
         ? `${c.batchSize} items at a time`
         : 'One item at a time',
   },
-  {
-    type: 'logic.merge',
-    group: 'logic',
-    label: 'Merge',
-    description: 'Brings branches back together.',
-    fields: [
-      {
-        key: 'mode',
-        label: 'Mode',
-        kind: 'select',
-        options: [
-          { id: 'append', name: 'Go on with each input as it arrives' },
-          { id: 'wait', name: 'Wait for every input' },
-        ],
-        default: 'append',
-      },
-    ],
-    outputs: () => ONE,
-    passThrough: true,
-    describe: (c) =>
-      c.mode === 'wait' ? 'Waits for every input' : 'Combines the inputs',
-  },
-  {
-    type: 'logic.stop',
-    group: 'logic',
-    label: 'Stop and error',
-    description: 'Ends the run and marks it failed.',
-    fields: [
-      {
-        key: 'message',
-        label: 'Error message',
-        kind: 'text',
-        expression: true,
-        required: true,
-      },
-    ],
-    outputs: () => [],
-    describe: (c) =>
-      c.message ? shorten(readable(c.message), 40) : 'Write a message',
-  },
 
-  // ── Communication ─────────────────────────────────────────────────────
-  {
-    type: 'comm.email',
-    group: 'communication',
-    label: 'Send email',
-    description: 'Sends an email.',
-    fields: [
-      {
-        key: 'to',
-        label: 'To',
-        kind: 'text',
-        expression: true,
-        required: true,
-        placeholder: 'name@example.com',
-      },
-      {
-        key: 'subject',
-        label: 'Subject',
-        kind: 'text',
-        expression: true,
-        required: true,
-      },
-      {
-        key: 'body',
-        label: 'Message',
-        kind: 'textarea',
-        expression: true,
-        required: true,
-      },
-    ],
-    outputs: () => ONE,
-    data: () => [
-      { path: 'messageId', label: 'Message ID', example: 'msg_81f2' },
-    ],
-    describe: (c) => (c.to ? `To ${shorten(readable(c.to), 36)}` : 'Send to…'),
-  },
-  {
-    type: 'comm.slack',
-    group: 'communication',
-    label: 'Slack message',
-    description: 'Posts a message to a Slack channel.',
-    fields: [
-      {
-        key: 'channel',
-        label: 'Channel',
-        kind: 'text',
-        required: true,
-        placeholder: '#project-alerts',
-      },
-      {
-        key: 'text',
-        label: 'Message',
-        kind: 'textarea',
-        expression: true,
-        required: true,
-      },
-    ],
-    outputs: () => ONE,
-    data: () => [{ path: 'ts', label: 'Message time', example: '1736931' }],
-    describe: (c) => (c.channel ? `Post to ${c.channel}` : 'Choose a channel'),
-  },
-  {
-    type: 'comm.notify',
-    group: 'communication',
-    label: 'In-app notification',
-    description: 'Shows a notification in Krify PMS.',
-    fields: [
-      {
-        key: 'to',
-        label: 'Notify',
-        kind: 'text',
-        expression: true,
-        required: true,
-        placeholder: 'Email of the person',
-      },
-      {
-        key: 'message',
-        label: 'Message',
-        kind: 'textarea',
-        expression: true,
-        required: true,
-      },
-    ],
-    outputs: () => ONE,
-    data: () => [],
-    describe: (c) =>
-      c.to ? `Notify ${shorten(readable(c.to), 34)}` : 'Notify…',
-  },
-
-  // ── Data & integrations ───────────────────────────────────────────────
-  {
-    type: 'data.http',
-    group: 'data',
-    label: 'HTTP request',
-    description: 'Calls any web API.',
-    fields: [
-      {
-        key: 'method',
-        label: 'Method',
-        kind: 'select',
-        options: HTTP_METHODS,
-        default: 'GET',
-      },
-      {
-        key: 'url',
-        label: 'URL',
-        kind: 'text',
-        expression: true,
-        required: true,
-        placeholder: 'https://api.example.com/items',
-        pattern: /^(https?:\/\/|\{\{)/,
-        patternMessage: 'Start the URL with https:// (or use data).',
-      },
-      { key: 'headers', label: 'Headers', kind: 'pairs' },
-      {
-        key: 'body',
-        label: 'Body (JSON)',
-        kind: 'code',
-        expression: true,
-        visible: (c) => (c.method ?? 'GET') !== 'GET',
-      },
-    ],
-    outputs: () => ONE,
-    data: () => [
-      { path: 'statusCode', label: 'Status code', example: '200' },
-      { path: 'body', label: 'Response body', example: '{ … }' },
-      { path: 'headers', label: 'Response headers', example: '{ … }' },
-    ],
-    describe: (c) =>
-      `${c.method || 'GET'} ${c.url ? shorten(readable(c.url).replace(/^https?:\/\//, ''), 30) : '…'}`,
-  },
-  {
-    type: 'data.set',
-    group: 'data',
-    label: 'Edit fields',
-    description: 'Adds or changes fields of the data.',
-    fields: [{ key: 'fields', label: 'Fields', kind: 'pairs', required: true }],
-    outputs: () => ONE,
-    data: (c) =>
-      (c.fields ?? [])
-        .filter((f) => f.key)
-        .map((f) => ({
-          path: f.key,
-          label: f.key,
-          example: readable(f.value) || '…',
-        })),
-    describe: (c) => {
-      const keys = (c.fields ?? []).map((f) => f.key).filter(Boolean)
-      return keys.length ? `Set ${shorten(keys.join(', '), 36)}` : 'Add fields'
-    },
-  },
+  // ── Data ───────────────────────────────────────────────
   {
     type: 'data.date',
     group: 'data',
@@ -1033,25 +805,6 @@ export const NODE_TYPES = [
       return `${sign} ${c.amount ?? 1} ${c.unit || 'days'}`
     },
   },
-  {
-    type: 'data.code',
-    group: 'data',
-    label: 'Code',
-    description: 'Runs your own JavaScript on the data.',
-    fields: [
-      {
-        key: 'code',
-        label: 'JavaScript',
-        kind: 'code',
-        required: true,
-        default:
-          '// `items` is the list from the step before.\n// Return the items for the next step.\nreturn items.map((item) => ({ ...item }))',
-      },
-    ],
-    outputs: () => ONE,
-    data: () => [{ path: 'json', label: 'Returned data', example: '{ … }' }],
-    describe: () => 'JavaScript',
-  },
 ]
 
 const BY_TYPE = new Map(NODE_TYPES.map((t) => [t.type, t]))
@@ -1074,8 +827,6 @@ export function defaultConfig(def) {
     else if (field.kind === 'conditions')
       config[field.key] = [{ left: '', op: 'equals', right: '' }]
     else if (field.kind === 'cases') config[field.key] = ['', '']
-    else if (field.kind === 'pairs')
-      config[field.key] = field.required ? [{ key: '', value: '' }] : []
     else config[field.key] = ''
   }
   return config

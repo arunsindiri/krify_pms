@@ -719,7 +719,7 @@ function WorkflowsPage() {
           />
           <span className="min-w-0 flex-1">
             {usesAutomationBackend
-              ? 'Connected to the workflow server: workflows are saved there and run there. Test runs use sample tasks, and email, Slack and web requests are recorded, not really sent yet.'
+              ? 'Connected to the workflow server: workflows are saved there and run there. Test runs use sample tasks.'
               : sampleData
                 ? 'Frontend preview with sample data. Changes are saved in this browser only, and workflows don’t run until the workflow server is connected.'
                 : 'The workflow server isn’t connected yet, so workflows are saved in this browser only and don’t run.'}

@@ -66,7 +66,7 @@ function DataPicker({ groups, onInsert, onClose }) {
 
 /**
  * A text setting that can use data from earlier steps, through the
- * "Insert data" button. One line, several lines, or code.
+ * "Insert data" button. One line or several.
  */
 function ExpressionInput({
   label,
@@ -74,7 +74,6 @@ function ExpressionInput({
   value,
   onChange,
   multiline,
-  code,
   placeholder,
   error,
   dataGroups,
@@ -96,7 +95,7 @@ function ExpressionInput({
       el?.setSelectionRange?.(at, at)
     })
   }
-  const Tag = multiline || code ? 'textarea' : 'input'
+  const Tag = multiline ? 'textarea' : 'input'
   const usesData = /\{\{.*\}\}/.test(String(value ?? ''))
   return (
     <div className="w-full">
@@ -126,13 +125,12 @@ function ExpressionInput({
         id={id}
         value={value ?? ''}
         placeholder={placeholder}
-        rows={code ? 6 : multiline ? 3 : undefined}
-        spellCheck={code ? false : undefined}
+        rows={multiline ? 3 : undefined}
         aria-invalid={error ? true : undefined}
         onChange={(e) => onChange(e.target.value)}
-        className={`${CONTROL} ${code ? 'font-mono text-xs' : ''} ${error ? 'border-danger' : ''}`}
+        className={`${CONTROL} ${error ? 'border-danger' : ''}`}
       />
-      {usesData && !code && (
+      {usesData && (
         <p className="mt-1 text-xs break-words text-fg-muted">
           Uses: {readable(value)}
         </p>

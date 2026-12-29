@@ -29,7 +29,7 @@ import {
 
 const ctx = { projects: SAMPLE_PROJECTS }
 
-// trigger → IF → (true) email
+// trigger → IF → (true) subtask
 function build() {
   let wf = emptyWorkflow()
   let r = addNode(wf, 'trigger.task')
@@ -38,8 +38,8 @@ function build() {
   r = addNode(wf, 'logic.if', { from: trigger, output: 'main' })
   wf = r.workflow
   const ifId = r.nodeId
-  r = addNode(wf, 'comm.email', { from: ifId, output: 'true' })
-  return { wf: r.workflow, trigger, ifId, email: r.nodeId }
+  r = addNode(wf, 'krify.create_subtask', { from: ifId, output: 'true' })
+  return { wf: r.workflow, trigger, ifId, subtask: r.nodeId }
 }
 
 describe('node catalogue', () => {
@@ -50,9 +50,7 @@ describe('node catalogue', () => {
     expect(NODE_TYPES.filter((t) => t.trigger).map((t) => t.label)).toEqual([
       'Manual trigger',
       'Task event',
-      'Project event',
       'Schedule',
-      'Webhook',
     ])
   })
 
@@ -66,7 +64,6 @@ describe('node catalogue', () => {
         config: { cases: ['critical', 'high'] },
       }).map((o) => o.label),
     ).toEqual(['critical', 'high', 'Otherwise'])
-    expect(outputsOf({ type: 'logic.stop', config: {} })).toEqual([])
   })
 
   it('describes nodes in plain words', () => {
@@ -100,28 +97,31 @@ describe('node catalogue', () => {
 
 describe('workflow graph', () => {
   it('adds connected nodes with unique names and branch positions', () => {
-    const { wf, trigger, ifId, email } = build()
+    const { wf, trigger, ifId, subtask } = build()
     expect(wf.nodes.map((n) => n.name)).toEqual([
       'Task event',
       'IF',
-      'Send email',
+      'Create subtask',
     ])
     expect(wf.connections).toEqual([
       expect.objectContaining({ from: trigger, output: 'main', to: ifId }),
-      expect.objectContaining({ from: ifId, output: 'true', to: email }),
+      expect.objectContaining({ from: ifId, output: 'true', to: subtask }),
     ])
     // the true branch goes up-right of the IF
     const ifNode = nodeById(wf, ifId)
-    const emailNode = nodeById(wf, email)
-    expect(emailNode.position.x).toBeGreaterThan(ifNode.position.x)
-    expect(emailNode.position.y).toBeLessThan(ifNode.position.y)
-    const again = addNode(wf, 'comm.email', { from: ifId, output: 'false' })
-    expect(nodeById(again.workflow, again.nodeId).name).toBe('Send email 2')
+    const subtaskNode = nodeById(wf, subtask)
+    expect(subtaskNode.position.x).toBeGreaterThan(ifNode.position.x)
+    expect(subtaskNode.position.y).toBeLessThan(ifNode.position.y)
+    const again = addNode(wf, 'krify.create_subtask', {
+      from: ifId,
+      output: 'false',
+    })
+    expect(nodeById(again.workflow, again.nodeId).name).toBe('Create subtask 2')
   })
 
   it('fills a Krify node’s task with the task of the step before', () => {
     const { wf, ifId } = build()
-    const r = addNode(wf, 'krify.add_comment', { from: ifId, output: 'false' })
+    const r = addNode(wf, 'krify.get_task', { from: ifId, output: 'false' })
     expect(nodeById(r.workflow, r.nodeId).config.taskId).toBe(
       "{{ $('Task event').task.id }}",
     )
@@ -142,36 +142,36 @@ describe('workflow graph', () => {
   })
 
   it('refuses connections into a trigger, to itself or twice', () => {
-    const { wf, trigger, ifId, email } = build()
-    expect(canConnect(wf, email, 'main', trigger)).toBe(false)
-    expect(canConnect(wf, email, 'main', email)).toBe(false)
-    expect(canConnect(wf, ifId, 'true', email)).toBe(false)
-    expect(canConnect(wf, ifId, 'false', email)).toBe(true)
-    expect(canConnect(wf, ifId, 'nope', email)).toBe(false)
-    expect(connect(wf, email, 'main', trigger)).toBe(wf)
+    const { wf, trigger, ifId, subtask } = build()
+    expect(canConnect(wf, subtask, 'main', trigger)).toBe(false)
+    expect(canConnect(wf, subtask, 'main', subtask)).toBe(false)
+    expect(canConnect(wf, ifId, 'true', subtask)).toBe(false)
+    expect(canConnect(wf, ifId, 'false', subtask)).toBe(true)
+    expect(canConnect(wf, ifId, 'nope', subtask)).toBe(false)
+    expect(connect(wf, subtask, 'main', trigger)).toBe(wf)
   })
 
   it('removes a node with its connections, and duplicates one unconnected', () => {
-    const { wf, ifId, email } = build()
+    const { wf, ifId, subtask } = build()
     const removed = removeNode(wf, ifId)
     expect(removed.nodes).toHaveLength(2)
     expect(removed.connections).toHaveLength(0)
-    const dup = duplicateNode(wf, email)
-    expect(nodeById(dup.workflow, dup.nodeId).name).toBe('Send email 2')
+    const dup = duplicateNode(wf, subtask)
+    expect(nodeById(dup.workflow, dup.nodeId).name).toBe('Create subtask 2')
     expect(dup.workflow.connections).toHaveLength(2)
   })
 
   it('renames a node and the expressions that use its data', () => {
-    let { wf, email } = build()
-    wf = updateConfig(wf, email, {
-      ...nodeById(wf, email).config,
-      to: dataToken('Task event', 'task.assignee.email'),
+    let { wf, subtask } = build()
+    wf = updateConfig(wf, subtask, {
+      ...nodeById(wf, subtask).config,
+      name: dataToken('Task event', 'task.name'),
     })
     const trigger = wf.nodes[0].id
     const r = renameNode(wf, trigger, 'Task overdue')
     expect(r.error).toBeUndefined()
-    expect(nodeById(r.workflow, email).config.to).toBe(
-      "{{ $('Task overdue').task.assignee.email }}",
+    expect(nodeById(r.workflow, subtask).config.name).toBe(
+      "{{ $('Task overdue').task.name }}",
     )
     expect(renameNode(wf, trigger, 'if').error).toBe(
       'Another node already has this name.',
@@ -184,7 +184,10 @@ describe('workflow graph', () => {
     let r = addNode(wf, 'trigger.manual')
     r = addNode(r.workflow, 'logic.switch', { from: r.nodeId, output: 'main' })
     const sw = r.nodeId
-    r = addNode(r.workflow, 'comm.email', { from: sw, output: 'case1' })
+    r = addNode(r.workflow, 'krify.create_subtask', {
+      from: sw,
+      output: 'case1',
+    })
     wf = r.workflow
     expect(wf.connections.some((c) => c.output === 'case1')).toBe(true)
     wf = updateConfig(wf, sw, { ...nodeById(wf, sw).config, cases: ['a'] })
@@ -192,23 +195,23 @@ describe('workflow graph', () => {
   })
 
   it('knows which earlier data a node can use', () => {
-    const { wf, email, trigger } = build()
-    expect(ancestors(wf, email).map((n) => n.id)).toContain(trigger)
-    const data = availableData(wf, email)
+    const { wf, subtask, trigger } = build()
+    expect(ancestors(wf, subtask).map((n) => n.id)).toContain(trigger)
+    const data = availableData(wf, subtask)
     // the IF passes data through, so only the trigger offers fields
     expect(data.map((g) => g.node.name)).toEqual(['Task event'])
     expect(data[0].fields.map((f) => f.path)).toContain('task.name')
   })
 
   it('tidies the nodes into columns from left to right', () => {
-    const { wf, trigger, ifId, email } = build()
+    const { wf, trigger, ifId, subtask } = build()
     const tidy = tidyUp({
       ...wf,
       nodes: wf.nodes.map((n) => ({ ...n, position: { x: 999, y: 999 } })),
     })
     const x = (id) => nodeById(tidy, id).position.x
     expect(x(trigger)).toBeLessThan(x(ifId))
-    expect(x(ifId)).toBeLessThan(x(email))
+    expect(x(ifId)).toBeLessThan(x(subtask))
   })
 })
 
@@ -224,28 +227,38 @@ describe('validateWorkflow', () => {
   })
 
   it('reports missing settings, loose nodes and data from later steps', () => {
-    let { wf, email } = build()
+    let { wf, subtask } = build()
     const issues = validateWorkflow(wf, SAMPLE_PROJECTS)
-    expect(issues.nodes[email]).toEqual([
-      'To is required.',
-      'Subject is required.',
-      'Message is required.',
-    ])
+    expect(issues.nodes[subtask]).toEqual(['Subtask name is required.'])
     expect(issues.nodes[wf.nodes[1].id]).toEqual([
       'Condition 1 is not complete.',
     ])
-    const loose = addNode(wf, 'comm.slack', { position: { x: 0, y: 600 } })
+    const loose = addNode(wf, 'krify.get_task', { position: { x: 0, y: 600 } })
     expect(
       validateWorkflow(loose.workflow, SAMPLE_PROJECTS).nodes[loose.nodeId],
     ).toContain('Not connected to a trigger, so it never runs.')
-    wf = updateConfig(wf, email, {
-      to: "{{ $('Nowhere').email }}",
-      subject: 'Hi',
-      body: 'Hello',
+    wf = updateConfig(wf, subtask, {
+      taskId: 'TSK-1005',
+      name: "{{ $('Nowhere').name }}",
     })
-    expect(validateWorkflow(wf, SAMPLE_PROJECTS).nodes[email]).toEqual([
+    expect(validateWorkflow(wf, SAMPLE_PROJECTS).nodes[subtask]).toEqual([
       'Uses data from “Nowhere”, which does not run before it.',
     ])
+  })
+
+  it('accepts the project owner as assignee, but nobody outside the project', () => {
+    const issues = (memberId) => {
+      const start = addNode(emptyWorkflow(), 'trigger.task')
+      const r = addNode(start.workflow, 'krify.assign_task', {
+        from: start.nodeId,
+        output: 'main',
+      })
+      const config = { projectId: 'roadscope', taskId: 'TSK-1001', memberId }
+      const wf = updateConfig(r.workflow, r.nodeId, config)
+      return validateWorkflow(wf, SAMPLE_PROJECTS).nodes[r.nodeId]
+    }
+    expect(issues('project-owner')).toBeUndefined()
+    expect(issues('usr-sana')).toEqual(['Choose the assignee again.'])
   })
 
   it('accepts every sample workflow', () => {
@@ -261,13 +274,13 @@ describe('validateWorkflow', () => {
 describe('filterWorkflows', () => {
   it('searches names and node names, filters by status and sorts', () => {
     const list = buildSampleWorkflows()
-    expect(filterWorkflows(list, { search: 'slack' })).toHaveLength(0)
+    expect(filterWorkflows(list, { search: 'no such step' })).toHaveLength(0)
     expect(
-      filterWorkflows(list, { search: 'page on-call' }).map((w) => w.name),
-    ).toEqual(['Bug report from support form'])
+      filterWorkflows(list, { search: 'bugs to priya' }).map((w) => w.name),
+    ).toEqual(['New task: give it an owner'])
     expect(filterWorkflows(list, { status: 'active' })).toHaveLength(2)
     expect(filterWorkflows(list, { sort: 'name' })[0].name).toBe(
-      'Bug report from support form',
+      'New story: add standard subtasks',
     )
   })
 })

@@ -191,6 +191,17 @@ export async function cancelRun(workflowId, runId) {
   ).data
 }
 
+/** Answers an "Ask for approval" step (`sequence`) of a paused run. */
+export async function decideStep(workflowId, runId, sequence, approved) {
+  return (
+    await call({
+      method: 'POST',
+      url: `${runsUrl(workflowId)}/${encodeURIComponent(runId)}/steps/${sequence}/decision`,
+      data: { approved },
+    })
+  ).data
+}
+
 export async function retryRun(workflowId, runId) {
   return (
     await call({

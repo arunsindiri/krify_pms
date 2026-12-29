@@ -35,13 +35,7 @@ export function taskMode(value, sources) {
 }
 
 // Steps whose data can be anything, so it may well hold a task ID.
-const OPEN_DATA = new Set([
-  'trigger.webhook',
-  'data.http',
-  'data.set',
-  'data.date',
-  'data.code',
-])
+const OPEN_DATA = new Set(['data.date'])
 
 /**
  * The data a value uses when it is known not to be a task ID, such as who

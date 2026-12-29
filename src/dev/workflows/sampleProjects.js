@@ -12,6 +12,13 @@ const SECTIONS = [
   { id: 'sec-done', name: 'Done' },
 ]
 
+// Roadscope also sorts its bugs and risks into groups of their own.
+const SORTED_SECTIONS = [
+  ...SECTIONS,
+  { id: 'sec-bugs', name: 'Bugs' },
+  { id: 'sec-risks', name: 'Risks' },
+]
+
 const PEOPLE = {
   priya: { id: 'usr-priya', name: 'Priya Sharma' },
   arjun: { id: 'usr-arjun', name: 'Arjun Rao' },
@@ -19,18 +26,22 @@ const PEOPLE = {
   kiran: { id: 'usr-kiran', name: 'Kiran Kumar' },
   sana: { id: 'usr-sana', name: 'Sana Ali' },
   vikram: { id: 'usr-vikram', name: 'Vikram Reddy' },
+  // has left: a member of no project, but still the owner of tasks
+  nikhil: { id: 'usr-nikhil', name: 'Nikhil Das' },
 }
 
 export const SAMPLE_PROJECTS = [
   {
     id: 'roadscope',
+    ownerId: 'usr-priya',
     name: 'Roadscope',
     space: 'BU-1',
-    sections: SECTIONS,
+    sections: SORTED_SECTIONS,
     members: [PEOPLE.priya, PEOPLE.arjun, PEOPLE.meera, PEOPLE.kiran],
   },
   {
     id: 'tuneconnect',
+    ownerId: 'usr-sana',
     name: 'TuneConnect',
     space: 'BU-1',
     sections: SECTIONS.filter((s) => s.id !== 'sec-qa'),
@@ -38,6 +49,7 @@ export const SAMPLE_PROJECTS = [
   },
   {
     id: 'subzillo',
+    ownerId: 'usr-meera',
     name: 'Subzillo',
     space: 'BU-1',
     sections: SECTIONS,
@@ -45,6 +57,7 @@ export const SAMPLE_PROJECTS = [
   },
   {
     id: 'creative-casting',
+    ownerId: 'usr-vikram',
     name: 'Creative Casting',
     space: 'BU-1',
     sections: [
@@ -57,6 +70,7 @@ export const SAMPLE_PROJECTS = [
   },
   {
     id: 'chits',
+    ownerId: 'usr-kiran',
     name: 'Chits Mobile App',
     space: 'BU-2',
     sections: SECTIONS,
@@ -78,6 +92,54 @@ const task = (id, projectId, section, name, priority, assignee, completed) => {
   }
 }
 export const SAMPLE_TASKS = [
+  task(
+    'TSK-1008',
+    'roadscope',
+    'QA',
+    'Check the offline map',
+    'Medium',
+    PEOPLE.arjun,
+  ),
+  task(
+    'TSK-1009',
+    'roadscope',
+    'To do',
+    'Update the privacy page',
+    'Medium',
+    null,
+  ),
+  task(
+    'TSK-1010',
+    'roadscope',
+    'In progress',
+    'Clean up old photos',
+    'Medium',
+    PEOPLE.nikhil,
+  ),
+  task(
+    'TSK-1011',
+    'roadscope',
+    'To do',
+    'Fix the map pins',
+    'Medium',
+    PEOPLE.nikhil,
+  ),
+  task(
+    'TSK-1007',
+    'roadscope',
+    'To do',
+    'Map is blank on old phones',
+    'High',
+    null,
+  ),
+  task(
+    'TSK-1006',
+    'roadscope',
+    'To do',
+    'Save favourite places',
+    'Medium',
+    null,
+  ),
   task(
     'TSK-1001',
     'roadscope',

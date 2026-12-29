@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Copy, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
 import {
   OPERATORS,
+  PROJECT_OWNER,
   nodeType,
   operatorDef,
   visibleFields,
@@ -145,53 +146,6 @@ function CasesField({ field, value, onChange }) {
   )
 }
 
-function PairsField({ field, value, onChange, dataGroups }) {
-  const rows = value ?? []
-  const set = (i, row) => onChange(rows.map((r, j) => (j === i ? row : r)))
-  const noun = field.key === 'headers' ? 'header' : 'field'
-  return (
-    <fieldset className="space-y-2">
-      <legend className="mb-1 text-sm font-semibold">{field.label}</legend>
-      {rows.map((row, i) => (
-        <div
-          key={i}
-          className="space-y-2 rounded-lg border border-border bg-page/50 p-2.5"
-        >
-          <div className="flex items-center gap-1">
-            <input
-              aria-label={`${field.label} ${i + 1} name`}
-              placeholder="Name"
-              value={row.key}
-              onChange={(e) => set(i, { ...row, key: e.target.value })}
-              className={CONTROL}
-            />
-            <RemoveRow
-              label={`Remove ${noun} ${i + 1}`}
-              onClick={() => onChange(rows.filter((_, j) => j !== i))}
-            />
-          </div>
-          <ExpressionInput
-            label={`${field.label} ${i + 1} value`}
-            hideLabel
-            placeholder="Value"
-            value={row.value}
-            dataGroups={dataGroups}
-            onChange={(v) => set(i, { ...row, value: v })}
-          />
-        </div>
-      ))}
-      <button
-        type="button"
-        className={LINK_BUTTON}
-        onClick={() => onChange([...rows, { key: '', value: '' }])}
-      >
-        <Plus aria-hidden="true" className="size-4" />
-        Add {noun}
-      </button>
-    </fieldset>
-  )
-}
-
 function Field({ field, config, onChange, projects, dataGroups }) {
   const value = config[field.key]
   const set = (v) => onChange(field.key, v)
@@ -206,27 +160,13 @@ function Field({ field, config, onChange, projects, dataGroups }) {
     )
   if (field.kind === 'cases')
     return <CasesField field={field} value={value} onChange={set} />
-  if (field.kind === 'pairs')
-    return (
-      <PairsField
-        field={field}
-        value={value}
-        onChange={set}
-        dataGroups={dataGroups}
-      />
-    )
-  if (
-    field.kind === 'text' ||
-    field.kind === 'textarea' ||
-    field.kind === 'code'
-  ) {
+  if (field.kind === 'text' || field.kind === 'textarea') {
     return (
       <ExpressionInput
         label={field.label}
         value={value}
         placeholder={field.placeholder}
         multiline={field.kind === 'textarea'}
-        code={field.kind === 'code'}
         expression={Boolean(field.expression)}
         dataGroups={dataGroups}
         onChange={set}
@@ -284,7 +224,10 @@ function Field({ field, config, onChange, projects, dataGroups }) {
       ? projects
       : field.kind === 'section'
         ? (project?.sections ?? [])
-        : (project?.members ?? [])
+        : [
+            ...(field.offersOwner ? [PROJECT_OWNER] : []),
+            ...(project?.members ?? []),
+          ]
   const needsProject = field.kind !== 'project' && !project
   return (
     <Select
@@ -405,19 +348,6 @@ function NodeSettings({
                 <li key={m}>{m}</li>
               ))}
             </ul>
-          </div>
-        )}
-
-        {node.type === 'trigger.webhook' && (
-          <div className="rounded-lg border border-border bg-page px-3 py-2 text-xs text-fg-secondary">
-            <p className="font-semibold text-fg">Webhook URL</p>
-            <p className="mt-1 font-mono break-all">
-              …/webhook/{config.path || '<path>'}
-            </p>
-            <p className="mt-1 text-fg-muted">
-              The full test and production URLs appear once the workflow server
-              is connected.
-            </p>
           </div>
         )}
 

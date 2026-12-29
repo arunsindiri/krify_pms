@@ -54,7 +54,7 @@ describe('task choice', () => {
     expect(taskMode('', [])).toBe('task')
     expect(taskMode("{{ $('Task event').task.id }}", sources)).toBe('step')
     expect(taskMode('TSK-1005', sources)).toBe('task')
-    expect(taskMode("{{ $('Webhook').body.task }}", sources)).toBe('custom')
+    expect(taskMode("{{ $('Date & time').result }}", sources)).toBe('custom')
   })
 
   it('knows data that is not a task, and leaves data it cannot know', () => {
@@ -67,7 +67,7 @@ describe('task choice', () => {
     const event = dataAfter('trigger.task')
     expect(notATask("{{ $('Task event').task.id }}", event)).toBeNull()
     expect(notATask("{{ $('Task event').task.name }}", event)).not.toBeNull()
-    const webhook = dataAfter('trigger.webhook')
-    expect(notATask("{{ $('Webhook').body }}", webhook)).toBeNull()
+    const date = dataAfter('trigger.manual', 'data.date')
+    expect(notATask("{{ $('Date & time').result }}", date)).toBeNull()
   })
 })

@@ -11,6 +11,7 @@
 // {{ $('Task overdue').task.name }}. A node's name is how others refer to it,
 // so names are unique and renaming a node updates every reference.
 import {
+  PROJECT_OWNER,
   dataOf,
   defaultConfig,
   nodeType,
@@ -483,13 +484,6 @@ function fieldIssues(field, value, config, projects) {
     if (rows.some(isBlank)) issues.push('Every path needs a value to match.')
     return issues
   }
-  if (field.kind === 'pairs') {
-    const rows = value ?? []
-    if (field.required && !rows.length) issues.push(`Add at least one field.`)
-    if (rows.some((r) => isBlank(r.key)))
-      issues.push(`Every row of ${label.toLowerCase()} needs a name.`)
-    return issues
-  }
   if (isBlank(value)) {
     if (field.required) issues.push(`${label} is required.`)
     return issues
@@ -505,11 +499,10 @@ function fieldIssues(field, value, config, projects) {
         `${label} must be a number${field.max !== undefined ? ` from ${field.min ?? 0} to ${field.max}` : ''}.`,
       )
   }
-  if (field.pattern && !field.pattern.test(String(value).trim()))
-    issues.push(field.patternMessage ?? `${label} is not valid.`)
   if (field.kind === 'project' && !projects.some((p) => p.id === value))
     issues.push('This project no longer exists.')
-  if (field.kind === 'section' || field.kind === 'member') {
+  const isOwner = field.offersOwner && value === PROJECT_OWNER.id
+  if (field.kind === 'section' || (field.kind === 'member' && !isOwner)) {
     const project = projects.find((p) => p.id === config[field.projectField])
     const list = field.kind === 'section' ? project?.sections : project?.members
     if (!list?.some((x) => x.id === value))

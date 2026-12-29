@@ -69,7 +69,7 @@ beforeEach(() => {
 describe('TaskField', () => {
   it('finds a task by name and saves its ID', async () => {
     const user = userEvent.setup()
-    open('trigger.manual', 'krify.add_comment')
+    open('trigger.manual', 'krify.get_task')
     expect(
       screen.getByRole('radio', { name: 'The task from an earlier step' }),
     ).toBeDisabled()
@@ -119,7 +119,9 @@ describe('TaskField', () => {
     )
     expect(saved.taskId).toBe('')
     const tasks = await tasksShown()
-    expect(tasks).toHaveLength(4)
+    expect(tasks).toHaveLength(
+      SAMPLE_TASKS.filter((t) => t.project.id === 'roadscope').length,
+    )
     expect(tasks.join()).not.toContain('Playlist')
   })
 

@@ -117,6 +117,14 @@ const UNFINISHED = new Set(['queued', 'running', 'waiting'])
 /** Whether a run can still change (the worker has not finished it). */
 export const isRunOpen = (run) => UNFINISHED.has(run?.status)
 
+// Queued, running, or paused with its wait over (it goes on any moment).
+const isMoving = (run) =>
+  run?.status === 'queued' ||
+  run?.status === 'running' ||
+  (run?.status === 'waiting' &&
+    Boolean(run.resumeAt) &&
+    new Date(run.resumeAt) <= new Date())
+
 /** The latest runs of a workflow; refreshes while one is unfinished. */
 export function useWorkflowRuns(workflowId) {
   return useQuery({
@@ -124,11 +132,7 @@ export function useWorkflowRuns(workflowId) {
     queryFn: () => api.listRuns(workflowId),
     enabled: usesAutomationBackend && Boolean(workflowId),
     refetchInterval: (query) =>
-      query.state.data?.some(
-        (r) => r.status === 'queued' || r.status === 'running',
-      )
-        ? 1000
-        : false,
+      query.state.data?.some(isMoving) ? 1000 : false,
   })
 }
 
@@ -139,10 +143,10 @@ export function useWorkflowRun(workflowId, runId) {
     queryFn: () => api.getRun(workflowId, runId),
     enabled: usesAutomationBackend && Boolean(workflowId && runId),
     refetchInterval: (query) => {
-      const status = query.state.data?.status
-      if (status === 'queued' || status === 'running') return 1000
+      const run = query.state.data
+      if (isMoving(run)) return 1000
       // a paused run: look again now and then for when it goes on
-      return status === 'waiting' ? 15000 : false
+      return run?.status === 'waiting' ? 15000 : false
     },
   })
 }
@@ -172,6 +176,13 @@ export function useStartRun() {
 export function useCancelRun() {
   return useRunMutation(({ workflowId, runId }) =>
     api.cancelRun(workflowId, runId),
+  )
+}
+
+/** Approves or rejects an "Ask for approval" step. */
+export function useDecideStep() {
+  return useRunMutation(({ workflowId, runId, sequence, approved }) =>
+    api.decideStep(workflowId, runId, sequence, approved),
   )
 }
 

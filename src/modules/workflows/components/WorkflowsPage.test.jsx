@@ -44,27 +44,27 @@ describe('WorkflowsPage', () => {
     renderPage()
     expect(
       await screen.findByRole('button', {
-        name: 'Overdue high-priority alert',
+        name: 'New task: give it an owner',
       }),
     ).toBeInTheDocument()
-    expect(rows()).toHaveLength(4)
-    expect(screen.getByText('Task overdue · Roadscope')).toBeInTheDocument()
-    const digest = screen
-      .getByRole('button', { name: 'Daily due-today digest' })
+    expect(rows()).toHaveLength(5)
+    expect(screen.getAllByText('Task created · Roadscope')).toHaveLength(4)
+    const dueDate = screen
+      .getByRole('button', { name: 'New task: set a due date' })
       .closest('tr')
-    expect(within(digest).getByText('Active')).toBeInTheDocument()
-    expect(screen.getByText('2 active · 2 inactive')).toBeInTheDocument()
+    expect(within(dueDate).getByText('Active')).toBeInTheDocument()
+    expect(screen.getByText('2 active · 3 inactive')).toBeInTheDocument()
   })
 
   it('searches and filters by status', async () => {
     const user = userEvent.setup()
     renderPage()
-    await screen.findByRole('button', { name: 'Overdue high-priority alert' })
+    await screen.findByRole('button', { name: 'New task: give it an owner' })
     // search opens from the icon button beside Sort, as in Asana
     await user.click(screen.getByRole('button', { name: 'Search workflows' }))
     await user.type(
       screen.getByRole('searchbox', { name: 'Search workflows' }),
-      'on-call',
+      'bugs to priya',
     )
     expect(rows()).toHaveLength(1)
     await user.clear(
@@ -73,17 +73,17 @@ describe('WorkflowsPage', () => {
     await user.click(screen.getByRole('button', { name: 'Filter' }))
     await user.click(screen.getByRole('menuitem', { name: 'Status' }))
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Inactive' }))
-    expect(rows()).toHaveLength(2)
+    expect(rows()).toHaveLength(3)
     await user.click(
       screen.getByRole('button', { name: 'Clear Status: Inactive' }),
     )
-    expect(rows()).toHaveLength(4)
+    expect(rows()).toHaveLength(5)
   })
 
-  it('builds a workflow on the canvas: trigger, IF, email with data, then saves it', async () => {
+  it('builds a workflow on the canvas: trigger, IF, subtask with data, then saves it', async () => {
     const user = userEvent.setup()
     renderPage()
-    await screen.findByRole('button', { name: 'Overdue high-priority alert' })
+    await screen.findByRole('button', { name: 'New task: give it an owner' })
     await user.click(screen.getByRole('button', { name: /Create workflow/ }))
 
     // a new workflow starts by choosing its trigger
@@ -93,7 +93,7 @@ describe('WorkflowsPage', () => {
       }),
     ).toBeInTheDocument()
     expect(
-      within(panel()).queryByRole('button', { name: /Send email/ }),
+      within(panel()).queryByRole('button', { name: /Create subtask/ }),
     ).toBeNull()
     await user.click(
       within(panel()).getByRole('button', { name: /^Task event/ }),
@@ -113,7 +113,7 @@ describe('WorkflowsPage', () => {
       screen.getByRole('button', { name: 'Add a node after Task event' }),
     )
     expect(
-      within(panel()).queryByRole('button', { name: /^Webhook/ }),
+      within(panel()).queryByRole('button', { name: /^Schedule/ }),
     ).toBeNull()
     await user.click(within(panel()).getByRole('button', { name: /^IF/ }))
     await user.type(
@@ -134,42 +134,38 @@ describe('WorkflowsPage', () => {
     )
     await user.type(
       within(panel()).getByRole('searchbox', { name: 'Search nodes' }),
-      'email',
+      'subtask',
     )
     await user.click(
-      within(panel()).getByRole('button', { name: /^Send email/ }),
+      within(panel()).getByRole('button', { name: /^Create subtask/ }),
     )
 
-    // data from the trigger goes into the email
-    await user.click(
-      within(panel()).getByRole('button', { name: 'Insert data into To' }),
-    )
-    await user.click(
-      within(panel()).getByRole('button', {
-        name: 'Insert Assignee email from Task event',
-      }),
-    )
-    expect(within(panel()).getByRole('textbox', { name: 'To' })).toHaveValue(
-      "{{ $('Task event').task.assignee.email }}",
-    )
-    expect(
-      within(panel()).getByText('Uses: [Task event › email]'),
-    ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '2 issues' })).toBeInTheDocument()
+    // the new step already uses the task of the trigger
+    expect(screen.getByRole('button', { name: '1 issue' })).toBeInTheDocument()
 
     // activating is blocked while something is missing
     await user.click(screen.getByRole('switch', { name: 'Active' }))
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Fix 2 issues before activating this workflow.',
+      'Fix 1 issue before activating this workflow.',
     )
-    await user.type(
-      within(panel()).getByRole('textbox', { name: 'Subject' }),
-      'Overdue',
+
+    // data from the trigger goes into the subtask's name
+    await user.click(
+      within(panel()).getByRole('button', {
+        name: 'Insert data into Subtask name',
+      }),
     )
-    await user.type(
-      within(panel()).getByRole('textbox', { name: 'Message' }),
-      'Please check',
+    await user.click(
+      within(panel()).getByRole('button', {
+        name: 'Insert Task name from Task event',
+      }),
     )
+    expect(
+      within(panel()).getByRole('textbox', { name: 'Subtask name' }),
+    ).toHaveValue("{{ $('Task event').task.name }}")
+    expect(
+      within(panel()).getByText('Uses: [Task event › name]'),
+    ).toBeInTheDocument()
     await user.click(screen.getByRole('switch', { name: 'Active' }))
     expect(screen.getByRole('switch', { name: 'Active' })).toHaveAttribute(
       'aria-checked',
@@ -200,45 +196,45 @@ describe('WorkflowsPage', () => {
     const user = userEvent.setup()
     renderPage()
     await user.click(
-      await screen.findByRole('button', { name: 'New project kick-off' }),
+      await screen.findByRole('button', {
+        name: 'New story: add standard subtasks',
+      }),
     )
     await user.click(
       screen.getByRole('button', {
-        name: 'Add a node between Kick-off task and Wait a day',
+        name: 'Add a node between Add “Design” and Add “Build”',
       }),
     )
     expect(
-      within(panel()).getByText('Between “Kick-off task” and “Wait a day”'),
+      within(panel()).getByText('Between “Add “Design”” and “Add “Build””'),
     ).toBeInTheDocument()
-    await user.click(
-      within(panel()).getByRole('button', { name: /^Slack message/ }),
-    )
+    await user.click(within(panel()).getByRole('button', { name: /^Wait/ }))
     expect(
       screen.getByRole('button', {
-        name: 'Delete connection from Kick-off task to Slack message',
+        name: 'Delete connection from Add “Design” to Wait',
       }),
     ).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Delete connection from Slack message to Wait a day',
+        name: 'Delete connection from Wait to Add “Build”',
       }),
     ).toBeInTheDocument()
 
     await user.click(
       screen.getByRole('button', {
-        name: 'Delete connection from Slack message to Wait a day',
+        name: 'Delete connection from Wait to Add “Build”',
       }),
     )
-    // Wait and the node after it are no longer reached from the trigger
+    // that step and the one after it are no longer reached from the trigger
     expect(
       screen
-        .getByRole('button', { name: /^Wait a day:/ })
+        .getByRole('button', { name: /^Add “Build”:/ })
         .closest('[data-node-id]'),
     ).toBeTruthy()
     expect(screen.getByRole('button', { name: /issues?$/ })).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Delete Wait a day' }))
-    expect(screen.queryByRole('button', { name: /^Wait a day:/ })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Delete Add “Build”' }))
+    expect(screen.queryByRole('button', { name: /^Add “Build”:/ })).toBeNull()
   })
 
   it('renames a node and keeps the data references working', async () => {
@@ -246,17 +242,17 @@ describe('WorkflowsPage', () => {
     renderPage()
     await user.click(
       await screen.findByRole('button', {
-        name: 'Overdue high-priority alert',
+        name: 'New task: give it an owner',
       }),
     )
-    await user.click(screen.getByRole('button', { name: /^Task overdue:/ }))
+    await user.click(screen.getByRole('button', { name: /^Task created:/ }))
     const name = within(panel()).getByRole('textbox', { name: 'Node name' })
     await user.clear(name)
     await user.type(name, 'Late task{Enter}')
-    await user.click(screen.getByRole('button', { name: /^Remind assignee:/ }))
-    expect(within(panel()).getByRole('textbox', { name: 'To' })).toHaveValue(
-      "{{ $('Late task').task.assignee.email }}",
-    )
+    await user.click(screen.getByRole('button', { name: /^Which type\?:/ }))
+    expect(
+      within(panel()).getByRole('textbox', { name: 'Value to check' }),
+    ).toHaveValue("{{ $('Late task').task.type }}")
     expect(screen.queryByRole('button', { name: /issues?$/ })).toBeNull()
   })
 
@@ -264,7 +260,7 @@ describe('WorkflowsPage', () => {
     const user = userEvent.setup()
     renderPage()
     await user.click(
-      await screen.findByRole('button', { name: 'Daily due-today digest' }),
+      await screen.findByRole('button', { name: 'New task: set a due date' }),
     )
     await user.type(screen.getByRole('textbox', { name: 'Workflow name' }), '!')
     await user.click(screen.getByRole('button', { name: 'Back to workflows' }))
@@ -276,7 +272,7 @@ describe('WorkflowsPage', () => {
     )
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(
-      screen.getByRole('button', { name: 'Daily due-today digest' }),
+      screen.getByRole('button', { name: 'New task: set a due date' }),
     ).toBeInTheDocument()
   })
 
@@ -285,43 +281,46 @@ describe('WorkflowsPage', () => {
     window.localStorage.clear()
     setWorkflowSampleData({
       projects: SAMPLE_PROJECTS,
-      buildWorkflows: () => [
-        {
-          ...buildSampleWorkflows()[2],
-          nodes: buildSampleWorkflows()[2].nodes.map((n) =>
-            n.id === 'sb-hook'
-              ? { ...n, config: { ...n.config, path: '' } }
-              : n,
-          ),
-        },
-      ],
+      buildWorkflows: () => {
+        const workflow = buildSampleWorkflows()[2]
+        return [
+          {
+            ...workflow,
+            nodes: workflow.nodes.map((n) =>
+              n.id === 'design'
+                ? { ...n, config: { ...n.config, name: '' } }
+                : n,
+            ),
+          },
+        ]
+      },
     })
     renderPage()
     await user.click(
       await screen.findByRole('button', {
-        name: 'Bug report from support form actions',
+        name: 'New story: add standard subtasks actions',
       }),
     )
     await user.click(screen.getByRole('menuitem', { name: 'Activate' }))
     expect(screen.getByRole('status')).toHaveTextContent(
-      '“Bug report from support form” has 1 issue. Open it and fix them before activating.',
+      '“New story: add standard subtasks” has 1 issue. Open it and fix them before activating.',
     )
 
     await user.click(
       screen.getByRole('button', {
-        name: 'Bug report from support form actions',
+        name: 'New story: add standard subtasks actions',
       }),
     )
     await user.click(screen.getByRole('menuitem', { name: 'Duplicate' }))
     expect(
       await screen.findByRole('button', {
-        name: 'Bug report from support form (copy)',
+        name: 'New story: add standard subtasks (copy)',
       }),
     ).toBeInTheDocument()
 
     await user.click(
       screen.getByRole('button', {
-        name: 'Bug report from support form actions',
+        name: 'New story: add standard subtasks actions',
       }),
     )
     await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
@@ -331,7 +330,9 @@ describe('WorkflowsPage', () => {
     await user.click(within(confirm).getByRole('button', { name: 'Delete' }))
     await waitFor(() =>
       expect(
-        screen.queryByRole('button', { name: 'Bug report from support form' }),
+        screen.queryByRole('button', {
+          name: 'New story: add standard subtasks',
+        }),
       ).toBeNull(),
     )
     expect(rows()).toHaveLength(1)

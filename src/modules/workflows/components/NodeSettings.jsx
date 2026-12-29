@@ -12,6 +12,7 @@ import {
   NODE_NAME_MAX,
   availableData,
 } from '@/modules/workflows/model/workflowGraph'
+import DateField from '@/modules/workflows/components/DateField'
 import ExpressionInput from '@/modules/workflows/components/ExpressionInput'
 import NodeIcon from '@/modules/workflows/components/NodeIcon'
 import { toneOf } from '@/modules/workflows/components/nodeIcons'
@@ -168,6 +169,16 @@ function Field({ field, config, onChange, projects, dataGroups }) {
         placeholder={field.placeholder}
         multiline={field.kind === 'textarea'}
         expression={Boolean(field.expression)}
+        dataGroups={dataGroups}
+        onChange={set}
+      />
+    )
+  }
+  if (field.kind === 'date') {
+    return (
+      <DateField
+        label={field.label}
+        value={value}
         dataGroups={dataGroups}
         onChange={set}
       />

@@ -15,6 +15,7 @@
 //   {{ $('Node name').path }}. `visible(config)` hides a field that does not
 //   apply. `required` fields must be filled before the workflow can be
 //   activated.
+//   date saves "today", a day ("2027-01-15") or data that is a date.
 // - `outputs(config)`: the node's outputs ([] for a node that ends the flow).
 // - `data(config)`: the fields the node outputs, for the data picker of the
 //   nodes after it: [{ path, label, example }].
@@ -763,10 +764,9 @@ export const NODE_TYPES = [
       {
         key: 'date',
         label: 'Date',
-        kind: 'text',
-        expression: true,
+        kind: 'date',
         required: true,
-        placeholder: 'today, or data from an earlier step',
+        default: 'today',
       },
       {
         key: 'amount',

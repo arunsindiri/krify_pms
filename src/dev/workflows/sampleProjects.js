@@ -108,6 +108,14 @@ const task = (id, projectId, section, name, priority, assignee, completed) => {
 }
 export const SAMPLE_TASKS = [
   task(
+    'TSK-1021',
+    'roadscope',
+    'In progress',
+    'Route planner is slow',
+    'Urgent',
+    PEOPLE.arjun,
+  ),
+  task(
     'TSK-1019',
     'roadscope',
     'In progress',

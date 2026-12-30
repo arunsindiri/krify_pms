@@ -1,5 +1,6 @@
 // Icons and colours of the node types (the catalogue itself holds no React).
 import {
+  ArrowLeftRight,
   CalendarClock,
   CircleCheck,
   Clock,
@@ -33,6 +34,7 @@ export const NODE_ICONS = {
   'krify.move_task': MoveRight,
   'krify.assign_task': UserPlus,
   'krify.add_assignee': Users,
+  'krify.transfer_ownership': ArrowLeftRight,
   'krify.change_status': RefreshCw,
   'krify.complete_parent': Network,
   'krify.complete_task': ListChecks,

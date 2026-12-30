@@ -79,6 +79,11 @@ export const SIDEBAR_GROUPS = [
         label: 'Priority changed',
         description: 'Runs when a task gets another priority.',
         icon: Flag,
+        type: 'trigger.task',
+        preset: {
+          name: 'Priority changed',
+          config: { event: 'priority_changed' },
+        },
       },
       {
         label: 'Start date reached',
@@ -201,6 +206,7 @@ export const SIDEBAR_GROUPS = [
         label: 'Transfer ownership',
         description: 'Changes the owner, with a reason.',
         icon: ArrowLeftRight,
+        type: 'krify.transfer_ownership',
       },
     ],
   },

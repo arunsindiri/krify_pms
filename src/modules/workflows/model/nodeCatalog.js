@@ -65,6 +65,7 @@ const TASK_EVENTS = [
   { id: 'status_changed', name: 'Status changed' },
   { id: 'completed', name: 'Task completed' },
   { id: 'reopened', name: 'Task reopened' },
+  { id: 'priority_changed', name: 'Priority changed' },
   { id: 'assigned', name: 'Task assigned' },
   { id: 'checklist_ticked', name: 'Checklist step ticked' },
   { id: 'due_soon', name: 'Due date approaching' },
@@ -325,6 +326,14 @@ export const NODE_TYPES = [
         visible: (c) => c.event === 'status_changed',
       },
       {
+        key: 'priority',
+        label: 'New priority',
+        kind: 'select',
+        options: [{ id: '', name: 'Any priority' }, ...PRIORITIES],
+        default: '',
+        visible: (c) => c.event === 'priority_changed',
+      },
+      {
         key: 'days',
         label: 'Days before the due date',
         kind: 'number',
@@ -352,6 +361,10 @@ export const NODE_TYPES = [
       if (c.event === 'status_changed') {
         const to = statusName(ctx, c.projectId, c.statusId)
         return `Status changed${to ? ` to ${to}` : ''} in ${where}`
+      }
+      if (c.event === 'priority_changed') {
+        const to = nameOf(PRIORITIES, c.priority)
+        return `Priority changed${to ? ` to ${to}` : ''} in ${where}`
       }
       if (c.event === 'due_soon')
         return `Due in ${c.days || 1} day${Number(c.days) === 1 || !c.days ? '' : 's'} · ${where}`
@@ -586,6 +599,46 @@ export const NODE_TYPES = [
       c.memberId === PROJECT_OWNER.id
         ? 'Add the project owner'
         : `Add ${memberName(ctx, c.projectId, c.memberId) || '…'}`,
+  },
+  {
+    type: 'krify.transfer_ownership',
+    group: 'krify',
+    label: 'Transfer ownership',
+    description: 'Gives a task to another owner, with a reason.',
+    fields: [
+      { key: 'projectId', label: 'Project', kind: 'project', required: true },
+      { ...taskIdField, searchIn: 'projectId' },
+      {
+        key: 'memberId',
+        label: 'New owner',
+        kind: 'member',
+        projectField: 'projectId',
+        offersOwner: true,
+        required: true,
+      },
+      {
+        key: 'reason',
+        label: 'Reason',
+        kind: 'text',
+        expression: true,
+        required: true,
+        placeholder: 'Why the owner changes',
+      },
+    ],
+    outputs: () => ONE,
+    data: () => [
+      ...taskData(),
+      {
+        path: 'previousOwner',
+        label: 'Owner before',
+        example: 'Arjun Rao',
+      },
+      { path: 'reason', label: 'Reason', example: 'Ready for review' },
+    ],
+    describe: (c, ctx) =>
+      c.memberId === PROJECT_OWNER.id
+        ? 'Hand over to the project owner'
+        : `Hand over to ${memberName(ctx, c.projectId, c.memberId) || '…'}`,
   },
   {
     type: 'krify.change_status',

@@ -478,7 +478,14 @@ const PROJECT_LISTS = {
   section: 'sections',
   status: 'statuses',
   member: 'members',
+  field: 'fields',
 }
+
+/** The custom field whose value a `fieldValue` setting holds. */
+export const fieldOf = (field, config, projects) =>
+  projects
+    .find((p) => p.id === config[field.projectField])
+    ?.fields?.find((f) => f.id === config[field.fieldKey])
 
 function fieldIssues(field, value, config, projects) {
   const issues = []
@@ -513,6 +520,14 @@ function fieldIssues(field, value, config, projects) {
       issues.push(
         `${label} must be a number${field.max !== undefined ? ` from ${field.min ?? 0} to ${field.max}` : ''}.`,
       )
+  }
+  // data of an earlier step is checked when the workflow runs
+  if (field.kind === 'fieldValue' && !String(value).includes('{{')) {
+    const custom = fieldOf(field, config, projects)
+    if (custom?.type === 'number' && !Number.isFinite(Number(value)))
+      issues.push(`${label} must be a number.`)
+    if (custom?.type === 'dropdown' && !custom.options.includes(value))
+      issues.push(`Choose the ${label.toLowerCase()} again.`)
   }
   if (field.kind === 'project' && !projects.some((p) => p.id === value))
     issues.push('This project no longer exists.')

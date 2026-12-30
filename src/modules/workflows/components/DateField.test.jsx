@@ -83,7 +83,11 @@ describe('DateField', () => {
     await user.click(radio(STEP))
     expect(
       screen.getAllByRole('option', { name: /: / }).map((o) => o.textContent),
-    ).toEqual(['Date & time 2: Result', 'Task event: Due date'])
+    ).toEqual([
+      'Date & time 2: Result',
+      'Task event: Due date',
+      'Task event: Planned start',
+    ])
     await user.selectOptions(
       screen.getByRole('combobox', { name: 'Date: from which step' }),
       'Task event: Due date',

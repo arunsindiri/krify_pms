@@ -29,6 +29,20 @@ const STATUSES = [
 ]
 const NO_QA = STATUSES.filter((s) => s.id !== 'st-qa')
 
+// Custom fields of Roadscope. The PMS also has fields with people and with
+// formulas; automations do not fill those in.
+const FIELDS = [
+  {
+    id: 'fld-approval',
+    name: 'Customer approval',
+    type: 'dropdown',
+    options: ['Waiting', 'Approved', 'Rejected'],
+  },
+  { id: 'fld-users', name: 'Affected users', type: 'number' },
+  { id: 'fld-customer', name: 'Customer', type: 'text' },
+  { id: 'fld-golive', name: 'Go-live day', type: 'date' },
+]
+
 const PEOPLE = {
   priya: { id: 'usr-priya', name: 'Priya Sharma' },
   arjun: { id: 'usr-arjun', name: 'Arjun Rao' },
@@ -47,6 +61,7 @@ export const SAMPLE_PROJECTS = [
     name: 'Roadscope',
     space: 'BU-1',
     sections: SORTED_SECTIONS,
+    fields: FIELDS,
     statuses: STATUSES,
     members: [PEOPLE.priya, PEOPLE.arjun, PEOPLE.meera, PEOPLE.kiran],
   },
@@ -107,6 +122,22 @@ const task = (id, projectId, section, name, priority, assignee, completed) => {
   }
 }
 export const SAMPLE_TASKS = [
+  task(
+    'TSK-1028',
+    'roadscope',
+    'In progress',
+    'Photo upload fails',
+    'Normal',
+    PEOPLE.priya,
+  ),
+  task(
+    'TSK-1029',
+    'roadscope',
+    'In review',
+    'New home screen',
+    'Normal',
+    PEOPLE.arjun,
+  ),
   task(
     'TSK-1022',
     'roadscope',

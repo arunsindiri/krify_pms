@@ -5,6 +5,7 @@
 //   without one is not built yet: the sidebar shows it grey, "Coming soon".
 // - `preset`: the name and settings the new node starts with.
 import {
+  TextSearch,
   CalendarCog,
   CalendarSearch,
   ListTree,
@@ -121,6 +122,16 @@ export const SIDEBAR_GROUPS = [
         preset: {
           name: 'Dependency changed',
           config: { event: 'dependency_changed' },
+        },
+      },
+      {
+        label: 'Custom field changed',
+        description: 'Runs when a custom field gets another value.',
+        icon: TextCursorInput,
+        type: 'trigger.task',
+        preset: {
+          name: 'Custom field changed',
+          config: { event: 'field_changed' },
         },
       },
     ],
@@ -304,6 +315,13 @@ export const SIDEBAR_GROUPS = [
         label: 'Set custom field',
         description: 'Fills in a custom field of a task.',
         icon: TextCursorInput,
+        type: 'krify.set_field',
+      },
+      {
+        label: 'Get custom field',
+        description: 'Reads a custom field of a task.',
+        icon: TextSearch,
+        type: 'krify.get_field',
       },
     ],
   },

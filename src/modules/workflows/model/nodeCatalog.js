@@ -70,6 +70,7 @@ const TASK_EVENTS = [
   { id: 'checklist_ticked', name: 'Checklist step ticked' },
   { id: 'dates_changed', name: 'Dates changed' },
   { id: 'dependency_changed', name: 'Dependency changed' },
+  { id: 'field_changed', name: 'Custom field changed' },
   { id: 'start_today', name: 'Start date reached' },
   { id: 'due_soon', name: 'Due date approaching' },
   { id: 'due_today', name: 'Due date reached' },
@@ -146,12 +147,12 @@ const taskData = (prefix = 'task') => [
   { path: `${prefix}.section`, label: 'Section', example: 'Bugs' },
   { path: `${prefix}.status`, label: 'Status', example: 'In progress' },
   { path: `${prefix}.completed`, label: 'Completed', example: 'false' },
+  { path: `${prefix}.dueDate`, label: 'Due date', example: '2027-01-15' },
   {
     path: `${prefix}.startDate`,
     label: 'Planned start',
     example: '2027-01-12',
   },
-  { path: `${prefix}.dueDate`, label: 'Due date', example: '2027-01-15' },
   {
     path: `${prefix}.assignee.name`,
     label: 'Assignee name',
@@ -220,6 +221,11 @@ const taskDetails = [
     example: '0',
   },
 ]
+// A custom field of a task and its value.
+const fieldData = [
+  { path: 'field.value', label: 'Field value', example: '250' },
+  { path: 'field.name', label: 'Field name', example: 'Affected users' },
+]
 const projectData = [
   { path: 'project.id', label: 'Project ID', example: 'roadscope' },
   { path: 'project.name', label: 'Project name', example: 'Roadscope' },
@@ -245,6 +251,10 @@ const statusName = (ctx, projectId, id) =>
   ctx?.projects
     ?.find((p) => p.id === projectId)
     ?.statuses?.find((s) => s.id === id)?.name ?? ''
+const fieldName = (ctx, projectId, id) =>
+  ctx?.projects
+    ?.find((p) => p.id === projectId)
+    ?.fields?.find((f) => f.id === id)?.name ?? ''
 const memberName = (ctx, projectId, id) =>
   ctx?.projects
     ?.find((p) => p.id === projectId)
@@ -393,6 +403,14 @@ export const NODE_TYPES = [
         visible: (c) => c.event === 'priority_changed',
       },
       {
+        key: 'fieldId',
+        label: 'Which field',
+        kind: 'field',
+        projectField: 'projectId',
+        anyLabel: 'Any field',
+        visible: (c) => c.event === 'field_changed',
+      },
+      {
         key: 'days',
         label: 'Days before the due date',
         kind: 'number',
@@ -403,7 +421,17 @@ export const NODE_TYPES = [
       },
     ],
     outputs: () => ONE,
-    data: () => [
+    data: (c) => [
+      ...(c.event === 'field_changed'
+        ? [
+            ...fieldData,
+            {
+              path: 'field.oldValue',
+              label: 'Field value before',
+              example: '20',
+            },
+          ]
+        : []),
       { path: 'event', label: 'Event', example: 'overdue' },
       ...taskData(),
       ...taskDetails,
@@ -425,6 +453,8 @@ export const NODE_TYPES = [
         const to = nameOf(PRIORITIES, c.priority)
         return `Priority changed${to ? ` to ${to}` : ''} in ${where}`
       }
+      if (c.event === 'field_changed')
+        return `${fieldName(ctx, c.projectId, c.fieldId) || 'Any field'} changed in ${where}`
       if (c.event === 'due_soon')
         return `Due in ${c.days || 1} day${Number(c.days) === 1 || !c.days ? '' : 's'} · ${where}`
       const type = c.taskType ? ` · ${c.taskType}` : ''
@@ -980,6 +1010,70 @@ export const NODE_TYPES = [
     ],
     describe: (c) =>
       c.changes ? 'Save the previewed dates' : 'Choose the dates',
+  },
+
+  {
+    type: 'krify.set_field',
+    group: 'krify',
+    label: 'Set custom field',
+    description: 'Fills in a custom field of a task.',
+    fields: [
+      { key: 'projectId', label: 'Project', kind: 'project', required: true },
+      { ...taskIdField, searchIn: 'projectId' },
+      {
+        key: 'fieldId',
+        label: 'Field',
+        kind: 'field',
+        projectField: 'projectId',
+        required: true,
+      },
+      {
+        key: 'value',
+        label: 'Value',
+        kind: 'fieldValue',
+        projectField: 'projectId',
+        fieldKey: 'fieldId',
+        required: true,
+      },
+      {
+        key: 'when',
+        label: 'When',
+        kind: 'select',
+        options: [
+          { id: 'always', name: 'Always' },
+          { id: 'empty', name: 'Only when the field is empty' },
+        ],
+        default: 'always',
+      },
+    ],
+    outputs: () => ONE,
+    data: () => [...fieldData, ...taskData()],
+    describe: (c, ctx) => {
+      const name = fieldName(ctx, c.projectId, c.fieldId) || 'field'
+      const value = c.value ? ` to “${shorten(readable(c.value), 24)}”` : ''
+      return `Set ${name}${value}${c.when === 'empty' ? ' if empty' : ''}`
+    },
+  },
+  {
+    type: 'krify.get_field',
+    group: 'krify',
+    label: 'Get custom field',
+    description: 'Reads a custom field of a task.',
+    fields: [
+      { key: 'projectId', label: 'Project', kind: 'project', required: true },
+      { ...taskIdField, searchIn: 'projectId' },
+      {
+        key: 'fieldId',
+        label: 'Field',
+        kind: 'field',
+        projectField: 'projectId',
+        required: true,
+      },
+    ],
+    outputs: () => ONE,
+    data: () => [...fieldData, ...taskData()],
+    describe: (c, ctx) =>
+      `Read ${fieldName(ctx, c.projectId, c.fieldId) || 'a field'}`,
   },
 
   // ── Flow logic ────────────────────────────────────────────────────────

@@ -12,7 +12,7 @@ function isDateField(node, path) {
     return operation !== 'format' || !format || format === 'YYYY-MM-DD'
   }
   if (node.type === 'trigger.schedule') return path === 'date'
-  return /(^|\.)dueDate$/.test(path)
+  return /(^|\.)(dueDate|startDate)$/.test(path)
 }
 
 /** The dates of earlier steps, closest first: { token, label }. */

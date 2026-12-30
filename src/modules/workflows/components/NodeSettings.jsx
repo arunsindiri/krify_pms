@@ -11,6 +11,7 @@ import { usesData } from '@/modules/workflows/model/taskChoice'
 import {
   NODE_NAME_MAX,
   availableData,
+  fieldOf,
 } from '@/modules/workflows/model/workflowGraph'
 import DateField from '@/modules/workflows/components/DateField'
 import ExpressionInput from '@/modules/workflows/components/ExpressionInput'
@@ -225,29 +226,73 @@ function Field({ field, config, onChange, projects, dataGroups }) {
       </Select>
     )
   }
-  // project, section, status, member
+  if (field.kind === 'fieldValue') {
+    // drawn as the chosen custom field needs it
+    const custom = fieldOf(field, config, projects)
+    if (custom?.type === 'date')
+      return (
+        <DateField
+          key={custom.id}
+          label={field.label}
+          value={value}
+          dataGroups={dataGroups}
+          onChange={set}
+        />
+      )
+    if (custom?.type === 'dropdown' && !usesData(value))
+      return (
+        <Select
+          label={field.label}
+          value={value ?? ''}
+          onChange={(e) => set(e.target.value)}
+        >
+          <option value="">Choose a value</option>
+          {custom.options.map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </Select>
+      )
+    return (
+      <ExpressionInput
+        key={custom?.id}
+        label={field.label}
+        value={value}
+        expression
+        dataGroups={dataGroups}
+        onChange={set}
+      />
+    )
+  }
+  // project, section, status, custom field, member
   const project =
     field.kind === 'project'
       ? null
       : projects.find((p) => p.id === config[field.projectField])
-  const options =
-    field.kind === 'project'
-      ? projects
-      : field.kind === 'section'
-        ? (project?.sections ?? [])
-        : field.kind === 'status'
-          ? (project?.statuses ?? [])
-          : [
-              ...(field.offersOwner ? [PROJECT_OWNER] : []),
-              ...(project?.members ?? []),
-            ]
+  const options = {
+    project: projects,
+    section: project?.sections ?? [],
+    status: project?.statuses ?? [],
+    field: project?.fields ?? [],
+    member: [
+      ...(field.offersOwner ? [PROJECT_OWNER] : []),
+      ...(project?.members ?? []),
+    ],
+  }[field.kind]
   const needsProject = field.kind !== 'project' && !project
   return (
     <Select
       label={field.label}
       value={value ?? ''}
       disabled={needsProject}
-      helperText={needsProject ? 'Choose a project first.' : undefined}
+      helperText={
+        needsProject
+          ? 'Choose a project first.'
+          : field.kind === 'field' && !options.length
+            ? 'This project has no custom fields.'
+            : undefined
+      }
       onChange={(e) => set(e.target.value)}
     >
       <option value="">
@@ -291,7 +336,7 @@ function NodeSettings({
     const next = { ...config, [key]: value }
     // a new project makes its section and member choices invalid
     for (const f of def?.fields ?? []) {
-      if (f.projectField === key) next[f.key] = ''
+      if (f.projectField === key || f.fieldKey === key) next[f.key] = ''
       // … and a task chosen from the old one (not data of an earlier step)
       if (f.searchIn === key && !usesData(next[f.key])) next[f.key] = ''
     }

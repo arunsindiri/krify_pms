@@ -106,6 +106,16 @@ export const SAMPLE_PROJECTS = [
     statuses: STATUSES,
     members: [PEOPLE.kiran, PEOPLE.sana, PEOPLE.priya, PEOPLE.vikram],
   },
+  // the newest one: test runs of "Project created"
+  {
+    id: 'fleet-tracker',
+    ownerId: 'usr-sana',
+    name: 'Fleet Tracker',
+    space: 'BU-2',
+    sections: SECTIONS.filter((s) => ['sec-todo', 'sec-done'].includes(s.id)),
+    statuses: NO_QA,
+    members: [PEOPLE.sana, PEOPLE.kiran],
+  },
 ]
 
 // The tasks to choose from, the same as the automation backend's sample.
@@ -122,6 +132,40 @@ const task = (id, projectId, section, name, priority, assignee, completed) => {
   }
 }
 export const SAMPLE_TASKS = [
+  task(
+    'TSK-1030',
+    'creative-casting',
+    'Done',
+    'Design the casting page',
+    'Normal',
+    PEOPLE.vikram,
+    true,
+  ),
+  task(
+    'TSK-1031',
+    'creative-casting',
+    'Done',
+    'Launch the casting page',
+    'Normal',
+    PEOPLE.priya,
+    true,
+  ),
+  task(
+    'TSK-1032',
+    'roadscope',
+    'To do',
+    'Daily summary',
+    'Normal',
+    PEOPLE.priya,
+  ),
+  task(
+    'TSK-1033',
+    'roadscope',
+    'To do',
+    'Weekly report',
+    'Normal',
+    PEOPLE.priya,
+  ),
   task(
     'TSK-1028',
     'roadscope',

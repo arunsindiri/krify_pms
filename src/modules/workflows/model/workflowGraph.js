@@ -470,6 +470,8 @@ export function bounds(nodes) {
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
 }
 
+const usesData = (value) => String(value ?? '').includes('{{')
+
 const isBlank = (value) =>
   value === undefined || value === null || String(value).trim() === ''
 
@@ -521,8 +523,11 @@ function fieldIssues(field, value, config, projects) {
         `${label} must be a number${field.max !== undefined ? ` from ${field.min ?? 0} to ${field.max}` : ''}.`,
       )
   }
+  if (field.pattern && !field.pattern.test(String(value).trim()))
+    issues.push(field.patternMessage)
   // data of an earlier step is checked when the workflow runs
-  if (field.kind === 'fieldValue' && !String(value).includes('{{')) {
+  if (field.offersData && usesData(value)) return issues
+  if (field.kind === 'fieldValue' && !usesData(value)) {
     const custom = fieldOf(field, config, projects)
     if (custom?.type === 'number' && !Number.isFinite(Number(value)))
       issues.push(`${label} must be a number.`)
@@ -596,7 +601,7 @@ export function projectsOfWorkflow(workflow) {
   const ids = new Set()
   for (const node of workflow.nodes) {
     const id = node.config?.projectId
-    if (id) ids.add(id)
+    if (id && !usesData(id)) ids.add(id)
   }
   return [...ids]
 }

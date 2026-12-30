@@ -51,6 +51,7 @@ describe('node catalogue', () => {
       'Manual trigger',
       'Task event',
       'Schedule',
+      'Project created',
     ])
   })
 

@@ -22,6 +22,8 @@ import {
   Clock,
   FileText,
   Flag,
+  FolderPlus,
+  FolderSearch,
   Hand,
   ListPlus,
   ListTodo,
@@ -30,6 +32,7 @@ import {
   RefreshCw,
   Repeat,
   RotateCcw,
+  Rows3,
   Search,
   Split,
   SquarePen,
@@ -41,6 +44,7 @@ import {
   UserCheck,
   UserPlus,
   Users,
+  Webhook,
 } from 'lucide-react'
 
 export const SIDEBAR_GROUPS = [
@@ -133,6 +137,12 @@ export const SIDEBAR_GROUPS = [
           name: 'Custom field changed',
           config: { event: 'field_changed' },
         },
+      },
+      {
+        label: 'Project created',
+        description: 'Runs when a project is created.',
+        icon: FolderPlus,
+        type: 'trigger.project',
       },
     ],
   },
@@ -326,8 +336,37 @@ export const SIDEBAR_GROUPS = [
     ],
   },
   {
+    id: 'projects',
+    label: '7. Projects and reporting',
+    items: [
+      {
+        label: 'Create section',
+        description: 'Adds a new section to a project.',
+        icon: Rows3,
+        type: 'krify.create_section',
+      },
+      {
+        label: 'Get project',
+        description: 'Reads progress, task counts and next milestones.',
+        icon: FolderSearch,
+        type: 'krify.get_project',
+      },
+      {
+        label: 'Send webhook',
+        description: 'Sends data to another system, such as a chat app.',
+        icon: Webhook,
+        type: 'http.webhook',
+      },
+      {
+        label: 'Send report',
+        description: 'Sends a summary to people in the PMS.',
+        icon: Bell,
+      },
+    ],
+  },
+  {
     id: 'flow',
-    label: '7. Conditions and flow',
+    label: '8. Conditions and flow',
     items: [
       {
         label: 'IF',

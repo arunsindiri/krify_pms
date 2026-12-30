@@ -11,6 +11,7 @@ import { usesData } from '@/modules/workflows/model/taskChoice'
 import {
   NODE_NAME_MAX,
   availableData,
+  dataToken,
   fieldOf,
 } from '@/modules/workflows/model/workflowGraph'
 import DateField from '@/modules/workflows/components/DateField'
@@ -270,6 +271,13 @@ function Field({ field, config, onChange, projects, dataGroups }) {
     field.kind === 'project'
       ? null
       : projects.find((p) => p.id === config[field.projectField])
+  // the project or section that an earlier step made or is about
+  const fromSteps = dataGroups
+    .filter(({ fields }) => fields.some((f) => f.path === field.offersData))
+    .map(({ node }) => ({
+      id: dataToken(node.name, field.offersData),
+      name: `${field.label} of “${node.name}”`,
+    }))
   const options = {
     project: projects,
     section: project?.sections ?? [],
@@ -280,7 +288,10 @@ function Field({ field, config, onChange, projects, dataGroups }) {
       ...(project?.members ?? []),
     ],
   }[field.kind]
-  const needsProject = field.kind !== 'project' && !project
+  const needsProject =
+    field.kind !== 'project' &&
+    !project &&
+    !usesData(config[field.projectField])
   return (
     <Select
       label={field.label}
@@ -298,7 +309,7 @@ function Field({ field, config, onChange, projects, dataGroups }) {
       <option value="">
         {field.anyLabel ?? `Choose a ${field.label.toLowerCase()}`}
       </option>
-      {options.map((o) => (
+      {[...fromSteps, ...options].map((o) => (
         <option key={o.id} value={o.id}>
           {o.name}
         </option>

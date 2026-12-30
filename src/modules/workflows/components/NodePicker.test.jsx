@@ -25,7 +25,8 @@ describe('NodePicker', () => {
       '4. Dates and reminders',
       '5. Scheduling and dependencies',
       '6. Custom fields',
-      '7. Conditions and flow',
+      '7. Projects and reporting',
+      '8. Conditions and flow',
     ])
   })
 

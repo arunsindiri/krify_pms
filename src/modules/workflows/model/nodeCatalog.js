@@ -16,6 +16,8 @@
 //   apply. `required` fields must be filled before the workflow can be
 //   activated.
 //   date saves "today", a day ("2027-01-15") or data that is a date.
+//   `offersData: 'project.id'` lets a project or section also be the one of
+//   an earlier step whose data has that path (a project made just now).
 // - `outputs(config)`: the node's outputs ([] for a node that ends the flow).
 // - `data(config)`: the fields the node outputs, for the data picker of the
 //   nodes after it: [{ path, label, example }].
@@ -230,6 +232,16 @@ const projectData = [
   { path: 'project.id', label: 'Project ID', example: 'roadscope' },
   { path: 'project.name', label: 'Project name', example: 'Roadscope' },
 ]
+// More about the project of the "project.…" data.
+const projectDetails = [
+  { path: 'project.workspace', label: 'Workspace', example: 'BU-1' },
+  {
+    path: 'project.owner.name',
+    label: 'Project owner',
+    example: 'Priya Sharma',
+  },
+  { path: 'project.status', label: 'Project status', example: 'Active' },
+]
 const userData = [
   { path: 'user.name', label: 'Changed by', example: 'Arjun Rao' },
   {
@@ -241,8 +253,11 @@ const userData = [
 
 const ONE = [{ id: 'main', label: '' }]
 const nameOf = (list, id) => list.find((x) => x.id === id)?.name ?? ''
-const projectName = (ctx, id) =>
-  ctx?.projects?.find((p) => p.id === id)?.name ?? ''
+const projectName = (ctx, id) => {
+  const step = /\$\('([^']*)'\)/.exec(id ?? '')?.[1]
+  if (step) return `the project of “${step}”`
+  return ctx?.projects?.find((p) => p.id === id)?.name ?? ''
+}
 const sectionName = (ctx, projectId, id) =>
   ctx?.projects
     ?.find((p) => p.id === projectId)
@@ -272,6 +287,15 @@ export const readable = (text) =>
     (_m, node, path) =>
       `[${node}${path ? ` › ${path.split('.').at(-1)}` : ''}]`,
   )
+
+// A project from the list, or the one an earlier step is about.
+const anyProjectField = {
+  key: 'projectId',
+  label: 'Project',
+  kind: 'project',
+  offersData: 'project.id',
+  required: true,
+}
 
 const taskIdField = {
   key: 'taskId',
@@ -530,6 +554,18 @@ export const NODE_TYPES = [
     },
   },
 
+  {
+    type: 'trigger.project',
+    group: 'trigger',
+    trigger: true,
+    label: 'Project created',
+    description: 'Runs when a project is created.',
+    fields: [],
+    outputs: () => ONE,
+    data: () => [...projectData, ...projectDetails, ...userData],
+    describe: () => 'When a project is created',
+  },
+
   // ── Krify PMS ─────────────────────────────────────────────────────────
   {
     type: 'krify.create_task',
@@ -537,12 +573,13 @@ export const NODE_TYPES = [
     label: 'Create task',
     description: 'Adds a new task to a project.',
     fields: [
-      { key: 'projectId', label: 'Project', kind: 'project', required: true },
+      anyProjectField,
       {
         key: 'sectionId',
         label: 'Section',
         kind: 'section',
         projectField: 'projectId',
+        offersData: 'section.id',
         anyLabel: 'First section',
       },
       {
@@ -563,6 +600,7 @@ export const NODE_TYPES = [
         label: 'Assignee',
         kind: 'member',
         projectField: 'projectId',
+        offersOwner: true,
         anyLabel: 'No assignee',
       },
       {
@@ -900,7 +938,7 @@ export const NODE_TYPES = [
     label: 'Find tasks',
     description: 'Lists the tasks of a project that match a filter.',
     fields: [
-      { key: 'projectId', label: 'Project', kind: 'project', required: true },
+      anyProjectField,
       {
         key: 'filter',
         label: 'Which tasks',
@@ -1074,6 +1112,99 @@ export const NODE_TYPES = [
     data: () => [...fieldData, ...taskData()],
     describe: (c, ctx) =>
       `Read ${fieldName(ctx, c.projectId, c.fieldId) || 'a field'}`,
+  },
+
+  {
+    type: 'krify.create_section',
+    group: 'krify',
+    label: 'Create section',
+    description: 'Adds a new section to a project.',
+    fields: [
+      { ...anyProjectField, prefill: 'project.id' },
+      {
+        key: 'name',
+        label: 'Section name',
+        kind: 'text',
+        expression: true,
+        required: true,
+      },
+    ],
+    outputs: () => ONE,
+    data: () => [
+      { path: 'section.id', label: 'Section ID', example: 'sec-12' },
+      { path: 'section.name', label: 'Section name', example: 'Onboarding' },
+      ...projectData,
+    ],
+    describe: (c, ctx) =>
+      `${c.name ? `“${shorten(readable(c.name), 26)}”` : 'New section'} in ${projectName(ctx, c.projectId) || '…'}`,
+  },
+  {
+    type: 'krify.get_project',
+    group: 'krify',
+    label: 'Get project',
+    description: 'Reads the progress, task counts and next milestones.',
+    fields: [{ ...anyProjectField, prefill: 'project.id' }],
+    outputs: () => ONE,
+    data: () => [
+      { path: 'project.progress', label: 'Progress (%)', example: '40' },
+      { path: 'counts.open', label: 'Open tasks', example: '12' },
+      { path: 'counts.completed', label: 'Completed tasks', example: '8' },
+      { path: 'counts.overdue', label: 'Overdue tasks', example: '2' },
+      { path: 'counts.blocked', label: 'Blocked tasks', example: '1' },
+      {
+        path: 'nextMilestones',
+        label: 'Next milestones as text',
+        example: '“Beta release” on 2027-01-20',
+      },
+      ...projectData,
+      ...projectDetails,
+    ],
+    describe: (c, ctx) =>
+      `Read ${projectName(ctx, c.projectId) || 'a project'}`,
+  },
+  {
+    type: 'http.webhook',
+    group: 'krify',
+    label: 'Send webhook',
+    description: 'Sends data to another system, such as a chat app.',
+    fields: [
+      {
+        key: 'url',
+        label: 'Address',
+        kind: 'text',
+        required: true,
+        placeholder: 'https://…',
+        pattern: /^https:\/\/[^\s/]+\S*$/i,
+        patternMessage: 'The address must start with https://',
+      },
+      {
+        key: 'send',
+        label: 'What to send',
+        kind: 'select',
+        options: [
+          { id: 'text', name: 'A message' },
+          { id: 'data', name: 'All data of the step before' },
+        ],
+        default: 'text',
+      },
+      {
+        key: 'text',
+        label: 'Message',
+        kind: 'textarea',
+        expression: true,
+        required: true,
+        visible: (c) => c.send !== 'data',
+      },
+    ],
+    outputs: () => ONE,
+    data: () => [
+      { path: 'status', label: 'Answer code', example: '200' },
+      { path: 'answer', label: 'Answer', example: 'ok' },
+    ],
+    describe: (c) => {
+      const host = /^https:\/\/([^\s/]+)/i.exec(c.url ?? '')?.[1]
+      return host ? `Send to ${shorten(host, 34)}` : 'Write the address'
+    },
   },
 
   // ── Flow logic ────────────────────────────────────────────────────────

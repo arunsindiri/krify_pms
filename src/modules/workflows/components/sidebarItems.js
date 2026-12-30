@@ -5,6 +5,10 @@
 //   without one is not built yet: the sidebar shows it grey, "Coming soon".
 // - `preset`: the name and settings the new node starts with.
 import {
+  CalendarCog,
+  CalendarSearch,
+  ListTree,
+  Route,
   ArrowLeftRight,
   Bell,
   CalendarCheck,
@@ -101,6 +105,23 @@ export const SIDEBAR_GROUPS = [
         icon: CalendarCheck,
         type: 'trigger.task',
         preset: { name: 'Due date reached', config: { event: 'due_today' } },
+      },
+      {
+        label: 'Dates changed',
+        description: 'Runs when the dates of a task change.',
+        icon: CalendarCog,
+        type: 'trigger.task',
+        preset: { name: 'Dates changed', config: { event: 'dates_changed' } },
+      },
+      {
+        label: 'Dependency changed',
+        description: 'Runs when a dependency is added or changed.',
+        icon: ListTree,
+        type: 'trigger.task',
+        preset: {
+          name: 'Dependency changed',
+          config: { event: 'dependency_changed' },
+        },
       },
     ],
   },
@@ -247,8 +268,37 @@ export const SIDEBAR_GROUPS = [
     ],
   },
   {
+    id: 'schedule',
+    label: '5. Scheduling and dependencies',
+    items: [
+      {
+        label: 'Find dependent tasks',
+        description: 'Lists the tasks that wait for a task.',
+        icon: ListTree,
+        type: 'krify.find_linked',
+      },
+      {
+        label: 'Preview new dates',
+        description: 'Works out new dates, changes nothing.',
+        icon: CalendarSearch,
+        type: 'krify.preview_dates',
+      },
+      {
+        label: 'Change dates',
+        description: 'Saves the previewed dates, all or none.',
+        icon: CalendarCog,
+        type: 'krify.apply_dates',
+      },
+      {
+        label: 'Critical path alert',
+        description: 'Warns when a critical task is late.',
+        icon: Route,
+      },
+    ],
+  },
+  {
     id: 'fields',
-    label: '5. Custom fields',
+    label: '6. Custom fields',
     items: [
       {
         label: 'Set custom field',
@@ -259,7 +309,7 @@ export const SIDEBAR_GROUPS = [
   },
   {
     id: 'flow',
-    label: '6. Conditions and flow',
+    label: '7. Conditions and flow',
     items: [
       {
         label: 'IF',

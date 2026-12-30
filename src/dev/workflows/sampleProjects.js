@@ -108,6 +108,46 @@ const task = (id, projectId, section, name, priority, assignee, completed) => {
 }
 export const SAMPLE_TASKS = [
   task(
+    'TSK-1022',
+    'roadscope',
+    'To do',
+    'Run tests on every change',
+    'Normal',
+    PEOPLE.kiran,
+  ),
+  task(
+    'TSK-1023',
+    'roadscope',
+    'In progress',
+    'Write the import',
+    'Normal',
+    PEOPLE.arjun,
+  ),
+  task(
+    'TSK-1024',
+    'roadscope',
+    'To do',
+    'Test the import',
+    'Normal',
+    PEOPLE.kiran,
+  ),
+  task(
+    'TSK-1025',
+    'roadscope',
+    'To do',
+    'Import is live',
+    'Normal',
+    PEOPLE.priya,
+  ),
+  task(
+    'TSK-1027',
+    'roadscope',
+    'To do',
+    'Design is approved',
+    'Normal',
+    PEOPLE.meera,
+  ),
+  task(
     'TSK-1021',
     'roadscope',
     'In progress',

@@ -68,6 +68,8 @@ const TASK_EVENTS = [
   { id: 'priority_changed', name: 'Priority changed' },
   { id: 'assigned', name: 'Task assigned' },
   { id: 'checklist_ticked', name: 'Checklist step ticked' },
+  { id: 'dates_changed', name: 'Dates changed' },
+  { id: 'dependency_changed', name: 'Dependency changed' },
   { id: 'start_today', name: 'Start date reached' },
   { id: 'due_soon', name: 'Due date approaching' },
   { id: 'due_today', name: 'Due date reached' },
@@ -104,7 +106,14 @@ const TASK_FILTERS = [
   { id: 'unassigned', name: 'Tasks with no owner' },
   { id: 'owner_left', name: 'Tasks of people who left' },
   { id: 'no_progress', name: 'Tasks with no progress' },
+  { id: 'blocked', name: 'Blocked tasks' },
+  { id: 'overdue_milestones', name: 'Overdue milestones' },
   { id: 'all', name: 'All tasks' },
+]
+const LINKED_TASKS = [
+  { id: 'ready', name: 'Tasks that can start now' },
+  { id: 'waiting', name: 'All tasks that wait for it' },
+  { id: 'conflict', name: 'Tasks with clashing dates' },
 ]
 // Chosen instead of a member: whoever owns the project when the step runs.
 export const PROJECT_OWNER = { id: 'project-owner', name: 'Project owner' }
@@ -166,6 +175,17 @@ const taskData = (prefix = 'task') => [
 ]
 // More about the task of the "task.…" data: its tags, checklists and parent.
 const taskDetails = [
+  { path: 'task.blocked', label: 'Blocked by a task', example: 'false' },
+  {
+    path: 'task.blockedBy',
+    label: 'Tasks it waits for (list)',
+    example: '["Write the import"]',
+  },
+  {
+    path: 'task.dateConflict',
+    label: 'Dates clash with a task before it',
+    example: 'false',
+  },
   { path: 'task.tags', label: 'Tags (list)', example: '["No progress"]' },
   {
     path: 'task.checklist.stepCount',
@@ -865,7 +885,8 @@ export const NODE_TYPES = [
         min: 0,
         max: 365,
         default: 2,
-        visible: (c) => ['unassigned', 'no_progress'].includes(c.filter),
+        visible: (c) =>
+          ['unassigned', 'no_progress', 'blocked'].includes(c.filter),
       },
       {
         key: 'limit',
@@ -885,6 +906,80 @@ export const NODE_TYPES = [
     ],
     describe: (c, ctx) =>
       `${nameOf(TASK_FILTERS, c.filter)} in ${projectName(ctx, c.projectId) || '…'}`,
+  },
+
+  {
+    type: 'krify.find_linked',
+    group: 'krify',
+    label: 'Find dependent tasks',
+    description: 'Lists the tasks that depend on a task.',
+    fields: [
+      taskIdField,
+      {
+        key: 'which',
+        label: 'Which tasks',
+        kind: 'select',
+        options: LINKED_TASKS,
+        default: 'ready',
+      },
+    ],
+    outputs: () => ONE,
+    data: () => [
+      { path: 'count', label: 'Number of tasks', example: '1' },
+      { path: 'tasks', label: 'Tasks (list)', example: '[ … ]' },
+      { path: 'tasks[0].id', label: 'First task ID', example: 'TSK-1042' },
+      { path: 'tasks[0].name', label: 'First task name', example: 'Test it' },
+    ],
+    describe: (c) => nameOf(LINKED_TASKS, c.which),
+  },
+  {
+    type: 'krify.preview_dates',
+    group: 'krify',
+    label: 'Preview new dates',
+    description: 'Works out new dates for dependent tasks. Changes nothing.',
+    fields: [taskIdField],
+    outputs: () => ONE,
+    data: () => [
+      { path: 'count', label: 'Tasks to move', example: '2' },
+      {
+        path: 'summary',
+        label: 'New dates as text',
+        example: '“Test the import”: 2027-01-20 to 2027-01-21',
+      },
+      { path: 'changes', label: 'New dates (list)', example: '[ … ]' },
+    ],
+    describe: () => 'Tasks after this one',
+  },
+  {
+    type: 'krify.apply_dates',
+    group: 'krify',
+    label: 'Change dates',
+    description: 'Saves the new dates of a preview, all or none.',
+    fields: [
+      {
+        key: 'changes',
+        label: 'New dates',
+        kind: 'text',
+        expression: true,
+        required: true,
+        prefill: 'changes',
+        placeholder: '“New dates (list)” of Preview new dates',
+      },
+      {
+        key: 'reason',
+        label: 'Reason',
+        kind: 'text',
+        expression: true,
+        placeholder: 'Why the dates change',
+      },
+    ],
+    outputs: () => ONE,
+    data: () => [
+      { path: 'count', label: 'Tasks moved', example: '2' },
+      { path: 'tasks', label: 'Tasks (list)', example: '[ … ]' },
+    ],
+    describe: (c) =>
+      c.changes ? 'Save the previewed dates' : 'Choose the dates',
   },
 
   // ── Flow logic ────────────────────────────────────────────────────────

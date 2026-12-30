@@ -44,6 +44,10 @@ describe('task choice', () => {
         label: 'Find tasks: the first task found',
       },
       { token: "{{ $('Task event').task.id }}", label: 'Task event' },
+      {
+        token: "{{ $('Task event').task.parent.id }}",
+        label: 'Task event: the parent task',
+      },
     ])
     expect(taskSources(dataAfter('trigger.manual'))).toEqual([])
   })

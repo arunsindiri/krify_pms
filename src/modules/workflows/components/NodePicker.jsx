@@ -1,15 +1,48 @@
 import { useId, useMemo, useState } from 'react'
 import { Search, X } from 'lucide-react'
-import { GROUPS, NODE_TYPES } from '@/modules/workflows/model/nodeCatalog'
-import NodeIcon from '@/modules/workflows/components/NodeIcon'
-import { toneOf } from '@/modules/workflows/components/nodeIcons'
+import { SIDEBAR_GROUPS } from '@/modules/workflows/components/sidebarItems'
 
 const FOCUS =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus'
 
+function SidebarItem({ item, onPick }) {
+  const ready = Boolean(item.type)
+  const Icon = item.icon
+  return (
+    <button
+      type="button"
+      disabled={!ready}
+      onClick={() => onPick(item.type)}
+      className={`flex w-full items-center gap-3 rounded-lg px-2 py-0.5 text-left ${ready ? 'hover:bg-page' : 'cursor-not-allowed'} ${FOCUS}`}
+    >
+      <span
+        aria-hidden="true"
+        className={`inline-flex size-8 shrink-0 items-center justify-center rounded-lg ${ready ? 'bg-brand-subtle text-brand' : 'bg-page text-fg-muted'}`}
+      >
+        <Icon className="size-4" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span
+          className={`block text-sm leading-tight font-medium ${ready ? 'text-fg' : 'text-fg-muted'}`}
+        >
+          {item.label}
+        </span>
+        <span className="block text-xs leading-tight text-fg-muted">
+          {item.description}
+        </span>
+      </span>
+      {!ready && (
+        <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-xs text-fg-muted">
+          Coming soon
+        </span>
+      )}
+    </button>
+  )
+}
+
 /**
- * The side panel that adds a node: a search box and the node types by group,
- * like n8n's nodes panel.
+ * The side panel that adds a node: a search box and the items by category.
+ * Items that are not built yet are grey and cannot be chosen.
  * @param {object} props
  * @param {'trigger'|'step'|'any'} props.mode Triggers only, everything but
  *   triggers, or everything.
@@ -22,7 +55,7 @@ function NodePicker({ mode, subtitle, onPick, onClose }) {
   const titleId = useId()
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return GROUPS.filter((g) =>
+    return SIDEBAR_GROUPS.filter((g) =>
       mode === 'trigger'
         ? g.id === 'trigger'
         : mode === 'step'
@@ -31,15 +64,14 @@ function NodePicker({ mode, subtitle, onPick, onClose }) {
     )
       .map((g) => ({
         ...g,
-        types: NODE_TYPES.filter(
-          (t) =>
-            t.group === g.id &&
-            (!q ||
-              t.label.toLowerCase().includes(q) ||
-              t.description.toLowerCase().includes(q)),
+        items: g.items.filter(
+          (item) =>
+            !q ||
+            item.label.toLowerCase().includes(q) ||
+            item.description.toLowerCase().includes(q),
         ),
       }))
-      .filter((g) => g.types.length)
+      .filter((g) => g.items.length)
   }, [mode, query])
 
   const title =
@@ -93,36 +125,15 @@ function NodePicker({ mode, subtitle, onPick, onClose }) {
             aria-label={group.label}
             className="mb-3"
           >
-            <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-fg-muted uppercase">
+            <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-fg-secondary uppercase">
               {group.label}
             </p>
             <ul>
-              {group.types.map((t) => {
-                return (
-                  <li key={t.type}>
-                    <button
-                      type="button"
-                      onClick={() => onPick(t.type)}
-                      className={`flex w-full items-start gap-3 rounded-lg px-2 py-2 text-left hover:bg-page ${FOCUS}`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`inline-flex size-8 shrink-0 items-center justify-center rounded-lg ${toneOf(t.group)}`}
-                      >
-                        <NodeIcon type={t.type} className="size-4" />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block text-sm font-medium text-fg">
-                          {t.label}
-                        </span>
-                        <span className="block text-xs text-fg-muted">
-                          {t.description}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                )
-              })}
+              {group.items.map((item) => (
+                <li key={item.label}>
+                  <SidebarItem item={item} onPick={onPick} />
+                </li>
+              ))}
             </ul>
           </div>
         ))}

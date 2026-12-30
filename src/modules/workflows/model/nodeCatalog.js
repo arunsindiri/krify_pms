@@ -35,10 +35,12 @@ export const GROUPS = [
   },
 ]
 
+// The names are the ones of the PMS. "Normal" was called Medium here before,
+// so saved workflows still hold that id.
 export const PRIORITIES = [
   { id: 'urgent', name: 'Urgent' },
   { id: 'high', name: 'High' },
-  { id: 'medium', name: 'Medium' },
+  { id: 'medium', name: 'Normal' },
   { id: 'low', name: 'Low' },
 ]
 
@@ -62,6 +64,7 @@ const TASK_EVENTS = [
   { id: 'moved', name: 'Task moved to a section' },
   { id: 'completed', name: 'Task completed' },
   { id: 'assigned', name: 'Task assigned' },
+  { id: 'checklist_ticked', name: 'Checklist step ticked' },
   { id: 'due_soon', name: 'Due date approaching' },
   { id: 'overdue', name: 'Task overdue' },
 ]
@@ -74,6 +77,11 @@ const TASK_TYPES = [
   'Risk',
   'Change Request',
 ].map((name) => ({ id: name, name }))
+const TASK_LEVELS = [
+  { id: '', name: 'Tasks and subtasks' },
+  { id: 'main', name: 'Main tasks only' },
+  { id: 'subtask', name: 'Subtasks only' },
+]
 const TASK_FIELDS = [
   { id: 'name', name: 'Name' },
   { id: 'description', name: 'Description' },
@@ -89,6 +97,7 @@ const TASK_FILTERS = [
   { id: 'due_week', name: 'Due this week' },
   { id: 'unassigned', name: 'Tasks with no owner' },
   { id: 'owner_left', name: 'Tasks of people who left' },
+  { id: 'no_progress', name: 'Tasks with no progress' },
   { id: 'all', name: 'All tasks' },
 ]
 // Chosen instead of a member: whoever owns the project when the step runs.
@@ -138,6 +147,41 @@ const taskData = (prefix = 'task') => [
     example: 'https://pms.example.com/tasks/TSK-1042',
   },
 ]
+// More about the task of the "task.…" data: its tags, checklists and parent.
+const taskDetails = [
+  { path: 'task.tags', label: 'Tags (list)', example: '["No progress"]' },
+  {
+    path: 'task.checklist.stepCount',
+    label: 'Checklist steps',
+    example: '4',
+  },
+  {
+    path: 'task.checklist.openSteps',
+    label: 'Checklist steps still open',
+    example: '0',
+  },
+  { path: 'task.parent.id', label: 'Parent task ID', example: 'TSK-1040' },
+  {
+    path: 'task.parent.name',
+    label: 'Parent task name',
+    example: 'Offline maps',
+  },
+  {
+    path: 'task.parent.section',
+    label: 'Parent task section',
+    example: 'To do',
+  },
+  {
+    path: 'task.parent.completed',
+    label: 'Parent task completed',
+    example: 'false',
+  },
+  {
+    path: 'task.parent.openSubtasks',
+    label: 'Parent’s subtasks still open',
+    example: '0',
+  },
+]
 const projectData = [
   { path: 'project.id', label: 'Project ID', example: 'roadscope' },
   { path: 'project.name', label: 'Project name', example: 'Roadscope' },
@@ -184,6 +228,15 @@ const taskIdField = {
   required: true,
   // filled in with the task of the step before, when there is one
   prefill: 'task.id',
+}
+
+const tagField = {
+  key: 'tag',
+  label: 'Tag',
+  kind: 'text',
+  expression: true,
+  required: true,
+  placeholder: 'No progress',
 }
 
 const conditionSummary = (config) => {
@@ -236,6 +289,13 @@ export const NODE_TYPES = [
         default: '',
       },
       {
+        key: 'level',
+        label: 'Which tasks',
+        kind: 'select',
+        options: TASK_LEVELS,
+        default: '',
+      },
+      {
         key: 'sectionId',
         label: 'Section',
         kind: 'section',
@@ -257,19 +317,22 @@ export const NODE_TYPES = [
     data: () => [
       { path: 'event', label: 'Event', example: 'overdue' },
       ...taskData(),
+      ...taskDetails,
       ...projectData,
       ...userData,
     ],
     describe: (c, ctx) => {
       const where = projectName(ctx, c.projectId) || 'any project'
+      const what = c.level === 'subtask' ? 'Subtask' : 'Task'
       if (c.event === 'moved') {
         const to = sectionName(ctx, c.projectId, c.sectionId)
-        return `Task moved${to ? ` to ${to}` : ''} in ${where}`
+        return `${what} moved${to ? ` to ${to}` : ''} in ${where}`
       }
       if (c.event === 'due_soon')
         return `Due in ${c.days || 1} day${Number(c.days) === 1 || !c.days ? '' : 's'} · ${where}`
       const type = c.taskType ? ` · ${c.taskType}` : ''
-      return `${nameOf(TASK_EVENTS, c.event) || 'Task event'}${type} · ${where}`
+      const event = nameOf(TASK_EVENTS, c.event) || 'Task event'
+      return `${event.replace(/^Task(?= )/, what)}${type} · ${where}`
     },
   },
   {
@@ -550,13 +613,35 @@ export const NODE_TYPES = [
       c.name ? `“${shorten(readable(c.name), 32)}”` : 'New checklist',
   },
   {
+    type: 'krify.add_tag',
+    group: 'krify',
+    label: 'Add tag',
+    description: 'Puts a tag on a task.',
+    fields: [taskIdField, tagField],
+    outputs: () => ONE,
+    data: () => taskData(),
+    describe: (c) =>
+      c.tag ? `Add “${shorten(readable(c.tag), 28)}”` : 'Write a tag',
+  },
+  {
+    type: 'krify.remove_tag',
+    group: 'krify',
+    label: 'Remove tag',
+    description: 'Takes a tag off a task, if it is there.',
+    fields: [taskIdField, tagField],
+    outputs: () => ONE,
+    data: () => taskData(),
+    describe: (c) =>
+      c.tag ? `Remove “${shorten(readable(c.tag), 28)}”` : 'Write a tag',
+  },
+  {
     type: 'krify.get_task',
     group: 'krify',
     label: 'Get task',
     description: 'Reads a task and all of its fields.',
     fields: [taskIdField],
     outputs: () => ONE,
-    data: () => taskData(),
+    data: () => [...taskData(), ...taskDetails],
     describe: (c) =>
       c.taskId ? shorten(readable(c.taskId), 40) : 'Choose a task',
   },
@@ -581,7 +666,7 @@ export const NODE_TYPES = [
         min: 0,
         max: 365,
         default: 2,
-        visible: (c) => c.filter === 'unassigned',
+        visible: (c) => ['unassigned', 'no_progress'].includes(c.filter),
       },
       {
         key: 'limit',

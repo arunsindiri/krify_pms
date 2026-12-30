@@ -13,6 +13,38 @@ vi.mock('@/modules/auth', async (importOriginal) => ({
   useCurrentUser: vi.fn(),
 }))
 
+// These tests are about the editor, not about which steps the sidebar offers.
+vi.mock('@/modules/workflows/components/sidebarItems', () => {
+  const item = (label, type) => ({
+    label,
+    type,
+    description: '',
+    icon: () => null,
+  })
+  return {
+    SIDEBAR_GROUPS: [
+      {
+        id: 'trigger',
+        label: 'When',
+        items: [
+          item('Task event', 'trigger.task'),
+          item('Schedule', 'trigger.schedule'),
+        ],
+      },
+      {
+        id: 'logic',
+        label: 'If',
+        items: [item('IF', 'logic.if'), item('Wait', 'logic.wait')],
+      },
+      {
+        id: 'krify',
+        label: 'Then',
+        items: [item('Create subtask', 'krify.create_subtask')],
+      },
+    ],
+  }
+})
+
 function renderPage() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },

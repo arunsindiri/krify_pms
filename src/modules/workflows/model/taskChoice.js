@@ -5,6 +5,7 @@ import { dataToken } from '@/modules/workflows/model/workflowGraph'
 // The data that is a task ID, and how the choice reads after the step's name.
 const TASK_ID_PATHS = {
   'task.id': '',
+  'task.parent.id': 'the parent task',
   'subtask.id': 'the new subtask',
   'tasks[0].id': 'the first task found',
 }

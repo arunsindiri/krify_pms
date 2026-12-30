@@ -1,7 +1,7 @@
 // DEVELOPMENT-ONLY sample workflows for the workflows screens, used when no
 // automation server is connected: registerSampleWorkflows.js hands these to
 // the module's local store under `vite`. A production build contains none of
-// it. They are the server's ready-made "new task" workflows (its
+// it. They are five of the server's ready-made "new task" workflows (its
 // starters/newTasks.js), with invented people and dates.
 
 const HOUR = 60 * 60 * 1000
@@ -77,7 +77,7 @@ const setDueDate = () =>
     })
     step(['empty', 'true'], 'priority', 'logic.switch', 'Priority?', 2, 0, {
       value: task('priority'),
-      cases: ['Urgent', 'High', 'Medium'],
+      cases: ['Urgent', 'High', 'Normal'],
     })
     const due = (output, id, row, label, amount) => {
       step(['priority', output], `${id}-date`, 'data.date', label, 3, row, {
@@ -95,7 +95,7 @@ const setDueDate = () =>
     }
     due('case0', 'urgent', -1.5, 'Urgent: 1 day', 1)
     due('case1', 'high', -0.5, 'High: 3 days', 3)
-    due('case2', 'medium', 0.5, 'Medium: 7 days', 7)
+    due('case2', 'normal', 0.5, 'Normal: 7 days', 7)
     due('fallback', 'other', 1.5, 'The rest: 14 days', 14)
   })
 

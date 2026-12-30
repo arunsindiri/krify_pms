@@ -62,7 +62,9 @@ const TASK_EVENTS = [
   { id: 'created', name: 'Task created' },
   { id: 'updated', name: 'Task updated' },
   { id: 'moved', name: 'Task moved to a section' },
+  { id: 'status_changed', name: 'Status changed' },
   { id: 'completed', name: 'Task completed' },
+  { id: 'reopened', name: 'Task reopened' },
   { id: 'assigned', name: 'Task assigned' },
   { id: 'checklist_ticked', name: 'Checklist step ticked' },
   { id: 'due_soon', name: 'Due date approaching' },
@@ -128,7 +130,8 @@ const taskData = (prefix = 'task') => [
   },
   { path: `${prefix}.type`, label: 'Type', example: 'Bug' },
   { path: `${prefix}.priority`, label: 'Priority', example: 'High' },
-  { path: `${prefix}.section`, label: 'Section', example: 'In progress' },
+  { path: `${prefix}.section`, label: 'Section', example: 'Bugs' },
+  { path: `${prefix}.status`, label: 'Status', example: 'In progress' },
   { path: `${prefix}.completed`, label: 'Completed', example: 'false' },
   { path: `${prefix}.dueDate`, label: 'Due date', example: '2027-01-15' },
   {
@@ -140,6 +143,11 @@ const taskData = (prefix = 'task') => [
     path: `${prefix}.assignee.email`,
     label: 'Assignee email',
     example: 'priya@example.com',
+  },
+  {
+    path: `${prefix}.assignees`,
+    label: 'All assignees (list)',
+    example: '["Priya Sharma","Kiran Kumar"]',
   },
   {
     path: `${prefix}.url`,
@@ -171,6 +179,7 @@ const taskDetails = [
     label: 'Parent task section',
     example: 'To do',
   },
+  { path: 'task.parent.status', label: 'Parent task status', example: 'To do' },
   {
     path: 'task.parent.completed',
     label: 'Parent task completed',
@@ -203,6 +212,10 @@ const sectionName = (ctx, projectId, id) =>
   ctx?.projects
     ?.find((p) => p.id === projectId)
     ?.sections?.find((s) => s.id === id)?.name ?? ''
+const statusName = (ctx, projectId, id) =>
+  ctx?.projects
+    ?.find((p) => p.id === projectId)
+    ?.statuses?.find((s) => s.id === id)?.name ?? ''
 const memberName = (ctx, projectId, id) =>
   ctx?.projects
     ?.find((p) => p.id === projectId)
@@ -304,6 +317,14 @@ export const NODE_TYPES = [
         visible: (c) => c.event === 'moved',
       },
       {
+        key: 'statusId',
+        label: 'New status',
+        kind: 'status',
+        projectField: 'projectId',
+        anyLabel: 'Any status',
+        visible: (c) => c.event === 'status_changed',
+      },
+      {
         key: 'days',
         label: 'Days before the due date',
         kind: 'number',
@@ -327,6 +348,10 @@ export const NODE_TYPES = [
       if (c.event === 'moved') {
         const to = sectionName(ctx, c.projectId, c.sectionId)
         return `${what} moved${to ? ` to ${to}` : ''} in ${where}`
+      }
+      if (c.event === 'status_changed') {
+        const to = statusName(ctx, c.projectId, c.statusId)
+        return `Status changed${to ? ` to ${to}` : ''} in ${where}`
       }
       if (c.event === 'due_soon')
         return `Due in ${c.days || 1} day${Number(c.days) === 1 || !c.days ? '' : 's'} · ${where}`
@@ -537,6 +562,68 @@ export const NODE_TYPES = [
       c.memberId === PROJECT_OWNER.id
         ? 'Assign to the project owner'
         : `Assign to ${memberName(ctx, c.projectId, c.memberId) || '…'}`,
+  },
+  {
+    type: 'krify.add_assignee',
+    group: 'krify',
+    label: 'Add assignee',
+    description: 'Adds a person to a task. The others stay.',
+    fields: [
+      { key: 'projectId', label: 'Project', kind: 'project', required: true },
+      { ...taskIdField, searchIn: 'projectId' },
+      {
+        key: 'memberId',
+        label: 'Person',
+        kind: 'member',
+        projectField: 'projectId',
+        offersOwner: true,
+        required: true,
+      },
+    ],
+    outputs: () => ONE,
+    data: () => taskData(),
+    describe: (c, ctx) =>
+      c.memberId === PROJECT_OWNER.id
+        ? 'Add the project owner'
+        : `Add ${memberName(ctx, c.projectId, c.memberId) || '…'}`,
+  },
+  {
+    type: 'krify.change_status',
+    group: 'krify',
+    label: 'Change status',
+    description: 'Gives a task another status.',
+    fields: [
+      { key: 'projectId', label: 'Project', kind: 'project', required: true },
+      { ...taskIdField, searchIn: 'projectId' },
+      {
+        key: 'statusId',
+        label: 'Status',
+        kind: 'status',
+        projectField: 'projectId',
+        required: true,
+      },
+    ],
+    outputs: () => ONE,
+    data: () => taskData(),
+    describe: (c, ctx) =>
+      `Set status to ${statusName(ctx, c.projectId, c.statusId) || '…'}`,
+  },
+  {
+    type: 'krify.complete_parent',
+    group: 'krify',
+    label: 'Complete parent task',
+    description: 'Completes the parent when all of its subtasks are done.',
+    fields: [{ ...taskIdField, label: 'Subtask' }],
+    outputs: () => ONE,
+    data: () => [
+      {
+        path: 'parentCompleted',
+        label: 'Parent completed now',
+        example: 'true',
+      },
+      ...taskData('parent'),
+    ],
+    describe: () => 'When all subtasks are done',
   },
   {
     type: 'krify.complete_task',

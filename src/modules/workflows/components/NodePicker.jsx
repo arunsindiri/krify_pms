@@ -12,7 +12,7 @@ function SidebarItem({ item, onPick }) {
     <button
       type="button"
       disabled={!ready}
-      onClick={() => onPick(item.type)}
+      onClick={() => onPick(item.type, item.preset)}
       className={`flex w-full items-center gap-3 rounded-lg px-2 py-0.5 text-left ${ready ? 'hover:bg-page' : 'cursor-not-allowed'} ${FOCUS}`}
     >
       <span
@@ -47,7 +47,7 @@ function SidebarItem({ item, onPick }) {
  * @param {'trigger'|'step'|'any'} props.mode Triggers only, everything but
  *   triggers, or everything.
  * @param {string} [props.subtitle] What the new node is added after.
- * @param {(type: string) => void} props.onPick
+ * @param {(type: string, preset?: object) => void} props.onPick
  * @param {() => void} props.onClose
  */
 function NodePicker({ mode, subtitle, onPick, onClose }) {

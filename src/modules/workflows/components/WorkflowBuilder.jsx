@@ -523,8 +523,11 @@ function WorkflowBuilder({
       }),
     )
   }
-  const pick = (type) => {
-    const { workflow: next, nodeId } = addNode(draft, type, picker ?? {})
+  const pick = (type, preset) => {
+    const { workflow: next, nodeId } = addNode(draft, type, {
+      ...picker,
+      preset,
+    })
     update(next)
     setPicker(null)
     setSelectedId(nodeId)

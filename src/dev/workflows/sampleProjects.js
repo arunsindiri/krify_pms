@@ -19,6 +19,16 @@ const SORTED_SECTIONS = [
   { id: 'sec-risks', name: 'Risks' },
 ]
 
+// How far a task is; separate from its section. Every project has its own.
+const STATUSES = [
+  { id: 'st-todo', name: 'To do', category: 'not_started' },
+  { id: 'st-progress', name: 'In progress', category: 'in_progress' },
+  { id: 'st-review', name: 'In review', category: 'in_progress' },
+  { id: 'st-qa', name: 'QA', category: 'in_progress' },
+  { id: 'st-done', name: 'Done', category: 'completed' },
+]
+const NO_QA = STATUSES.filter((s) => s.id !== 'st-qa')
+
 const PEOPLE = {
   priya: { id: 'usr-priya', name: 'Priya Sharma' },
   arjun: { id: 'usr-arjun', name: 'Arjun Rao' },
@@ -37,6 +47,7 @@ export const SAMPLE_PROJECTS = [
     name: 'Roadscope',
     space: 'BU-1',
     sections: SORTED_SECTIONS,
+    statuses: STATUSES,
     members: [PEOPLE.priya, PEOPLE.arjun, PEOPLE.meera, PEOPLE.kiran],
   },
   {
@@ -45,6 +56,7 @@ export const SAMPLE_PROJECTS = [
     name: 'TuneConnect',
     space: 'BU-1',
     sections: SECTIONS.filter((s) => s.id !== 'sec-qa'),
+    statuses: NO_QA,
     members: [PEOPLE.sana, PEOPLE.arjun, PEOPLE.vikram],
   },
   {
@@ -53,6 +65,7 @@ export const SAMPLE_PROJECTS = [
     name: 'Subzillo',
     space: 'BU-1',
     sections: SECTIONS,
+    statuses: STATUSES,
     members: [PEOPLE.meera, PEOPLE.kiran, PEOPLE.sana],
   },
   {
@@ -60,6 +73,7 @@ export const SAMPLE_PROJECTS = [
     ownerId: 'usr-vikram',
     name: 'Creative Casting',
     space: 'BU-1',
+    statuses: NO_QA,
     sections: [
       { id: 'sec-backlog', name: 'Backlog' },
       { id: 'sec-design', name: 'Design' },
@@ -74,6 +88,7 @@ export const SAMPLE_PROJECTS = [
     name: 'Chits Mobile App',
     space: 'BU-2',
     sections: SECTIONS,
+    statuses: STATUSES,
     members: [PEOPLE.kiran, PEOPLE.sana, PEOPLE.priya, PEOPLE.vikram],
   },
 ]
@@ -92,6 +107,22 @@ const task = (id, projectId, section, name, priority, assignee, completed) => {
   }
 }
 export const SAMPLE_TASKS = [
+  task(
+    'TSK-1019',
+    'roadscope',
+    'In progress',
+    'Fix the crash on start',
+    'High',
+    PEOPLE.priya,
+  ),
+  task(
+    'TSK-1020',
+    'roadscope',
+    'In progress',
+    'Show the route length',
+    'Normal',
+    PEOPLE.arjun,
+  ),
   task(
     'TSK-1012',
     'roadscope',

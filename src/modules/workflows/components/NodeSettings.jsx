@@ -225,7 +225,7 @@ function Field({ field, config, onChange, projects, dataGroups }) {
       </Select>
     )
   }
-  // project, section, member
+  // project, section, status, member
   const project =
     field.kind === 'project'
       ? null
@@ -235,10 +235,12 @@ function Field({ field, config, onChange, projects, dataGroups }) {
       ? projects
       : field.kind === 'section'
         ? (project?.sections ?? [])
-        : [
-            ...(field.offersOwner ? [PROJECT_OWNER] : []),
-            ...(project?.members ?? []),
-          ]
+        : field.kind === 'status'
+          ? (project?.statuses ?? [])
+          : [
+              ...(field.offersOwner ? [PROJECT_OWNER] : []),
+              ...(project?.members ?? []),
+            ]
   const needsProject = field.kind !== 'project' && !project
   return (
     <Select

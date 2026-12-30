@@ -9,6 +9,8 @@ import {
   ListPlus,
   ListTodo,
   MoveRight,
+  Network,
+  RefreshCw,
   Repeat,
   Search,
   Split,
@@ -19,6 +21,7 @@ import {
   Timer,
   UserCheck,
   UserPlus,
+  Users,
 } from 'lucide-react'
 
 export const NODE_ICONS = {
@@ -29,6 +32,9 @@ export const NODE_ICONS = {
   'krify.update_task': SquarePen,
   'krify.move_task': MoveRight,
   'krify.assign_task': UserPlus,
+  'krify.add_assignee': Users,
+  'krify.change_status': RefreshCw,
+  'krify.complete_parent': Network,
   'krify.complete_task': ListChecks,
   'krify.add_checklist': ListTodo,
   'krify.create_subtask': ListPlus,

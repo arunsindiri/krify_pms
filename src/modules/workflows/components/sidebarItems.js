@@ -3,6 +3,7 @@
 //
 // - `type`: the node type (see nodeCatalog) that the item adds. An item
 //   without one is not built yet: the sidebar shows it grey, "Coming soon".
+// - `preset`: the name and settings the new node starts with.
 import {
   ArrowLeftRight,
   Bell,
@@ -64,11 +65,15 @@ export const SIDEBAR_GROUPS = [
         label: 'Status changed',
         description: 'Runs when a task gets another status.',
         icon: RefreshCw,
+        type: 'trigger.task',
+        preset: { name: 'Status changed', config: { event: 'status_changed' } },
       },
       {
         label: 'Task reopened',
         description: 'Runs when a completed task is opened again.',
         icon: RotateCcw,
+        type: 'trigger.task',
+        preset: { name: 'Task reopened', config: { event: 'reopened' } },
       },
       {
         label: 'Priority changed',
@@ -155,6 +160,7 @@ export const SIDEBAR_GROUPS = [
         label: 'Change status',
         description: 'Gives a task another status.',
         icon: RefreshCw,
+        type: 'krify.change_status',
       },
       {
         label: 'Complete task',
@@ -171,6 +177,7 @@ export const SIDEBAR_GROUPS = [
         label: 'Complete parent task',
         description: 'Completes the parent when all subtasks are done.',
         icon: Network,
+        type: 'krify.complete_parent',
       },
     ],
   },
@@ -188,6 +195,7 @@ export const SIDEBAR_GROUPS = [
         label: 'Add assignee',
         description: 'Adds a person without removing the others.',
         icon: Users,
+        type: 'krify.add_assignee',
       },
       {
         label: 'Transfer ownership',

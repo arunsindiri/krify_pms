@@ -180,15 +180,23 @@ export function freeSpot(nodes, position, height = 72, exceptIds = []) {
   return spot
 }
 
-/** A new node of `type`, named uniquely, with its default settings. */
-export function createNode(workflow, type, position = { x: 0, y: 0 }) {
+/**
+ * A new node of `type`, named uniquely, with its default settings; `preset`
+ * may give it another name and settings to start with.
+ */
+export function createNode(
+  workflow,
+  type,
+  position = { x: 0, y: 0 },
+  preset = {},
+) {
   const def = nodeType(type)
   const node = {
     id: newId('node'),
     type,
-    name: uniqueName(workflow.nodes, def?.label ?? 'Node'),
+    name: uniqueName(workflow.nodes, preset.name ?? def?.label ?? 'Node'),
     position: { x: 0, y: 0 },
-    config: defaultConfig(def),
+    config: { ...defaultConfig(def), ...preset.config },
   }
   node.position = freeSpot(workflow.nodes, position, nodeHeight(node))
   return node
@@ -247,7 +255,7 @@ export const removeConnection = (workflow, id) => ({
 export function addNode(
   workflow,
   type,
-  { from, output, edgeId, position } = {},
+  { from, output, edgeId, position, preset } = {},
 ) {
   const edge = edgeId && workflow.connections.find((c) => c.id === edgeId)
   let next = workflow
@@ -282,7 +290,7 @@ export function addNode(
       y: source.position.y + spread,
     }
   }
-  let node = createNode(next, type, place ?? { x: 0, y: 0 })
+  let node = createNode(next, type, place ?? { x: 0, y: 0 }, preset)
   if (edge) node.position = { ...place } // the gap was made for it
   next = { ...next, nodes: [...next.nodes, node] }
   if (edge) {
@@ -465,6 +473,13 @@ export function bounds(nodes) {
 const isBlank = (value) =>
   value === undefined || value === null || String(value).trim() === ''
 
+// The list of a project that a field chooses from.
+const PROJECT_LISTS = {
+  section: 'sections',
+  status: 'statuses',
+  member: 'members',
+}
+
 function fieldIssues(field, value, config, projects) {
   const issues = []
   const label = field.label
@@ -502,9 +517,10 @@ function fieldIssues(field, value, config, projects) {
   if (field.kind === 'project' && !projects.some((p) => p.id === value))
     issues.push('This project no longer exists.')
   const isOwner = field.offersOwner && value === PROJECT_OWNER.id
-  if (field.kind === 'section' || (field.kind === 'member' && !isOwner)) {
+  const listName = PROJECT_LISTS[field.kind]
+  if (listName && !isOwner) {
     const project = projects.find((p) => p.id === config[field.projectField])
-    const list = field.kind === 'section' ? project?.sections : project?.members
+    const list = project?.[listName]
     if (!list?.some((x) => x.id === value))
       issues.push(`Choose the ${label.toLowerCase()} again.`)
   }

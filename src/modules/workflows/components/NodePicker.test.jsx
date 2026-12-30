@@ -31,7 +31,7 @@ describe('NodePicker', () => {
   it('adds the step that is clicked', async () => {
     const onPick = show('step')
     await userEvent.click(screen.getByRole('button', { name: /^Create task/ }))
-    expect(onPick).toHaveBeenCalledWith('krify.create_task')
+    expect(onPick).toHaveBeenCalledWith('krify.create_task', undefined)
   })
 
   it('shows an item that is not built as "Coming soon" and not clickable', async () => {

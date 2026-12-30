@@ -2,6 +2,8 @@
 import {
   ArrowLeftRight,
   CalendarClock,
+  CalendarDays,
+  CalendarPlus,
   CircleCheck,
   Clock,
   FileSearch,
@@ -31,6 +33,8 @@ export const NODE_ICONS = {
   'trigger.schedule': Clock,
   'krify.create_task': SquarePlus,
   'krify.update_task': SquarePen,
+  'krify.set_due_date': CalendarClock,
+  'krify.set_start_date': CalendarPlus,
   'krify.move_task': MoveRight,
   'krify.assign_task': UserPlus,
   'krify.add_assignee': Users,
@@ -49,7 +53,7 @@ export const NODE_ICONS = {
   'logic.wait': Timer,
   'logic.approval': UserCheck,
   'logic.loop': Repeat,
-  'data.date': CalendarClock,
+  'data.date': CalendarDays,
 }
 
 // The icon tile colour of each picker group.

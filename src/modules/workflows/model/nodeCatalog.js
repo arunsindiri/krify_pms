@@ -68,7 +68,9 @@ const TASK_EVENTS = [
   { id: 'priority_changed', name: 'Priority changed' },
   { id: 'assigned', name: 'Task assigned' },
   { id: 'checklist_ticked', name: 'Checklist step ticked' },
+  { id: 'start_today', name: 'Start date reached' },
   { id: 'due_soon', name: 'Due date approaching' },
+  { id: 'due_today', name: 'Due date reached' },
   { id: 'overdue', name: 'Task overdue' },
 ]
 // The item types of a Krify project.
@@ -96,6 +98,7 @@ const TASK_FILTERS = [
   { id: 'open', name: 'Open tasks' },
   { id: 'completed', name: 'Completed tasks' },
   { id: 'overdue', name: 'Overdue tasks' },
+  { id: 'start_today', name: 'Starting today' },
   { id: 'due_today', name: 'Due today' },
   { id: 'due_week', name: 'Due this week' },
   { id: 'unassigned', name: 'Tasks with no owner' },
@@ -134,6 +137,11 @@ const taskData = (prefix = 'task') => [
   { path: `${prefix}.section`, label: 'Section', example: 'Bugs' },
   { path: `${prefix}.status`, label: 'Status', example: 'In progress' },
   { path: `${prefix}.completed`, label: 'Completed', example: 'false' },
+  {
+    path: `${prefix}.startDate`,
+    label: 'Planned start',
+    example: '2027-01-12',
+  },
   { path: `${prefix}.dueDate`, label: 'Due date', example: '2027-01-15' },
   {
     path: `${prefix}.assignee.name`,
@@ -251,6 +259,37 @@ const tagField = {
   expression: true,
   required: true,
   placeholder: 'No progress',
+}
+
+// The day that Set due date and Set planned start count from.
+const COUNT_FROM = [
+  { id: 'today', name: 'Today' },
+  { id: 'startDate', name: 'The planned start' },
+  { id: 'dueDate', name: 'The due date it has now' },
+]
+const dateFields = (days) => [
+  {
+    key: 'days',
+    label: 'Days to add',
+    kind: 'number',
+    min: 0,
+    max: 365,
+    default: days,
+  },
+  {
+    key: 'from',
+    label: 'Count from',
+    kind: 'select',
+    options: COUNT_FROM,
+    default: 'today',
+  },
+]
+const dayText = ({ days, from }) => {
+  const n = Number(days) || 0
+  const start = { startDate: 'planned start', dueDate: 'due date' }[from]
+  if (!n) return start ? `same as the ${start}` : 'today'
+  const count = `${n} day${n === 1 ? '' : 's'}`
+  return start ? `${count} after the ${start}` : `${count} from today`
 }
 
 const conditionSummary = (config) => {
@@ -522,6 +561,26 @@ export const NODE_TYPES = [
     data: () => taskData(),
     describe: (c) =>
       `Set ${nameOf(TASK_FIELDS, c.field).toLowerCase() || 'field'}${c.value ? ` to “${shorten(readable(c.value), 24)}”` : ''}`,
+  },
+  {
+    type: 'krify.set_due_date',
+    group: 'krify',
+    label: 'Set due date',
+    description: 'Sets the due date some days from now.',
+    fields: [taskIdField, ...dateFields(3)],
+    outputs: () => ONE,
+    data: () => taskData(),
+    describe: (c) => `Due: ${dayText(c)}`,
+  },
+  {
+    type: 'krify.set_start_date',
+    group: 'krify',
+    label: 'Set planned start',
+    description: 'Sets the day the work begins.',
+    fields: [taskIdField, ...dateFields(0)],
+    outputs: () => ONE,
+    data: () => taskData(),
+    describe: (c) => `Start: ${dayText(c)}`,
   },
   {
     type: 'krify.move_task',

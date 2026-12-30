@@ -89,11 +89,18 @@ export const SIDEBAR_GROUPS = [
         label: 'Start date reached',
         description: 'Runs when the planned start is today.',
         icon: CirclePlay,
+        type: 'trigger.task',
+        preset: {
+          name: 'Start date reached',
+          config: { event: 'start_today' },
+        },
       },
       {
         label: 'Due date reached',
         description: 'Runs when the task is due today.',
         icon: CalendarCheck,
+        type: 'trigger.task',
+        preset: { name: 'Due date reached', config: { event: 'due_today' } },
       },
     ],
   },
@@ -218,11 +225,13 @@ export const SIDEBAR_GROUPS = [
         label: 'Set due date',
         description: 'Sets the due date some days from now.',
         icon: CalendarClock,
+        type: 'krify.set_due_date',
       },
       {
         label: 'Set planned start',
         description: 'Sets the day the work begins.',
         icon: CalendarPlus,
+        type: 'krify.set_start_date',
       },
       {
         label: 'Send reminder',
